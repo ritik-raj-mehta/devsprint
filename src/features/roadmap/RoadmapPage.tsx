@@ -1,17 +1,37 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Calendar,
+  Check,
   ChevronDown,
   ChevronRight,
+  Edit3,
+  ExternalLink,
   Filter,
+  ListChecks,
+  Play,
+  Plus,
+  RefreshCw,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { MONTH_DEFINITIONS, STUDY_CATEGORIES } from '@/constants';
-import { useRoadmapDays, useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
+import {
+  useDsaProblems,
+  useProjects,
+  useRoadmapDays,
+  useSettings,
+  useStudySessions,
+  useTasks,
+} from '@/hooks/useAppData';
 import { taskRepository } from '@/repositories';
-import type { StudyCategory, TaskPriority, TaskStatus } from '@/types';
+import { revisionService } from '@/services/revisionService';
+import { useAppStore } from '@/stores/appStore';
+import { useTimerStore } from '@/stores/timerStore';
+import type { StudyCategory, StudyTask, TaskPriority, TaskStatus } from '@/types';
+import { createId } from '@/utils/cn';
 import { formatDateDisplay, getTodayInTimezone } from '@/utils/date';
-import { getPlannedMinutesForDate } from '@/utils/progress';
+import { getPlannedMinutesForDate, isDsaProblemCountedAsSolved } from '@/utils/progress';
 import {
   Badge,
   Button,
@@ -21,13 +41,22 @@ import {
   CardTitle,
   EmptyState,
   Input,
+  Modal,
   PageHeader,
   ProgressBar,
   Select,
+  Textarea,
 } from '@/components/ui';
 
-type RoadmapViewMode = 'overview' | 'week' | 'daily' | 'timeline' | 'gantt';
+type RoadmapViewMode = 'overview' | 'week' | 'days112' | 'daily' | 'timeline' | 'gantt';
 type StatusTab = 'all' | 'completed' | 'pending' | 'overdue';
+
+const PRIORITY_BADGE: Record<TaskPriority, 'default' | 'accent' | 'warning' | 'danger'> = {
+  low: 'default',
+  medium: 'accent',
+  high: 'warning',
+  critical: 'danger',
+};
 
 export function RoadmapPage() {
   const navigate = useNavigate();
@@ -35,6 +64,10 @@ export function RoadmapPage() {
   const roadmapDays = useRoadmapDays();
   const tasks = useTasks();
   const sessions = useStudySessions();
+  const dsaProblems = useDsaProblems();
+  const projects = useProjects();
+  const { addToast } = useAppStore();
+  const timerStore = useTimerStore();
 
   const today = getTodayInTimezone(settings.timezone);
 
@@ -50,9 +83,32 @@ export function RoadmapPage() {
     4: false,
   });
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [expandedTaskIds, setExpandedTaskIds] = useState<Record<string, boolean>>({});
+
+  // Edit / Create task modal state
+  const [editingTask, setEditingTask] = useState<StudyTask | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDesc, setNewTaskDesc] = useState('');
+  const [newTaskCategory, setNewTaskCategory] = useState<StudyCategory>('Development');
+  const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>('medium');
+  const [newTaskMinutes, setNewTaskMinutes] = useState(60);
+  const [newTaskDate, setNewTaskDate] = useState(today);
+  const [newTaskDayNum, setNewTaskDayNum] = useState<number | null>(null);
+  const [newTaskSubtasks, setNewTaskSubtasks] = useState('');
+
+  const tasksByDate = useMemo(() => {
+    const map = new Map<string, StudyTask[]>();
+    for (const t of tasks) {
+      const list = map.get(t.scheduledDate) ?? [];
+      list.push(t);
+      map.set(t.scheduledDate, list);
+    }
+    return map;
+  }, [tasks]);
 
   const tasksByDayNumber = useMemo(() => {
-    const map = new Map<number, typeof tasks>();
+    const map = new Map<number, StudyTask[]>();
     for (const t of tasks) {
       if (t.dayNumber !== null) {
         const list = map.get(t.dayNumber) ?? [];
@@ -71,40 +127,78 @@ export function RoadmapPage() {
     return map;
   }, [sessions]);
 
-  const filteredTasks = useMemo(() => {
+  const dsaSolvedCount = useMemo(
+    () => dsaProblems.filter(isDsaProblemCountedAsSolved).length,
+    [dsaProblems]
+  );
+
+  const matchesTaskFilters = (t: StudyTask): boolean => {
     const q = searchQuery.trim().toLowerCase();
+    if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
+    if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+    if (statusTab === 'completed' && t.status !== 'completed') return false;
+    if (statusTab === 'pending' && t.status !== 'pending' && t.status !== 'in_progress') {
+      return false;
+    }
+    if (
+      statusTab === 'overdue' &&
+      !(
+        t.scheduledDate < today &&
+        (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
+      )
+    ) {
+      return false;
+    }
+    if (
+      q &&
+      !t.title.toLowerCase().includes(q) &&
+      !t.description.toLowerCase().includes(q) &&
+      !t.subtopics.some((s) => s.toLowerCase().includes(q)) &&
+      !t.notes.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const filteredTasks = useMemo(() => {
     return tasks
-      .filter((t) => t.dayNumber !== null)
-      .filter((t) => {
-        if (categoryFilter !== 'all' && t.category !== categoryFilter) return false;
-        if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-        if (statusTab === 'completed' && t.status !== 'completed') return false;
-        if (
-          statusTab === 'pending' &&
-          t.status !== 'pending' &&
-          t.status !== 'in_progress'
-        )
-          return false;
-        if (
-          statusTab === 'overdue' &&
-          !(
-            t.scheduledDate < today &&
-            (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
-          )
-        )
-          return false;
-        if (
-          q &&
-          !t.title.toLowerCase().includes(q) &&
-          !t.description.toLowerCase().includes(q) &&
-          !t.subtopics.some((s) => s.toLowerCase().includes(q))
-        ) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => (a.dayNumber ?? 0) - (b.dayNumber ?? 0));
+      .filter(matchesTaskFilters)
+      .sort(
+        (a, b) =>
+          a.scheduledDate.localeCompare(b.scheduledDate) ||
+          (a.dayNumber ?? 999) - (b.dayNumber ?? 999)
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, categoryFilter, priorityFilter, statusTab, searchQuery, today]);
+
+  const filteredDays = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return roadmapDays.filter((day) => {
+      const dayTasks = tasksByDayNumber.get(day.dayNumber) ?? [];
+      const customOnDate = (tasksByDate.get(day.date) ?? []).filter((t) => t.dayNumber === null);
+      const combined = [...dayTasks, ...customOnDate];
+      if (
+        q &&
+        (day.focusSummary.toLowerCase().includes(q) ||
+          (day.practicalProject ?? '').toLowerCase().includes(q) ||
+          (day.milestoneNote ?? '').toLowerCase().includes(q) ||
+          `day ${day.dayNumber}`.includes(q))
+      ) {
+        return true;
+      }
+      if (
+        statusTab === 'all' &&
+        categoryFilter === 'all' &&
+        priorityFilter === 'all' &&
+        !q
+      ) {
+        return true;
+      }
+      return combined.some(matchesTaskFilters);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roadmapDays, tasksByDayNumber, tasksByDate, searchQuery, statusTab, categoryFilter, priorityFilter, today]);
 
   const weekSummaries = useMemo(() => {
     return Array.from({ length: 16 }, (_, idx) => {
@@ -144,7 +238,10 @@ export function RoadmapPage() {
         plannedHours,
         actualHours,
         status,
-        milestone: days.find((d) => d.milestoneNote)?.milestoneNote ?? days.find((d) => d.practicalProject)?.practicalProject ?? '',
+        milestone:
+          days.find((d) => d.milestoneNote)?.milestoneNote ??
+          days.find((d) => d.practicalProject)?.practicalProject ??
+          '',
       };
     });
   }, [roadmapDays, tasks, settings, sessionMinutesByDate, today]);
@@ -182,15 +279,307 @@ export function RoadmapPage() {
     });
   }, [weekSummaries, today]);
 
-  const toggleTaskQuick = async (id: string, current: TaskStatus) => {
-    await taskRepository.setTaskStatus(id, current === 'completed' ? 'pending' : 'completed');
+  const handleTaskStatusChange = async (task: StudyTask, nextStatus: TaskStatus) => {
+    const prev = task.status;
+    await taskRepository.setTaskStatus(task.id, nextStatus);
+    if (nextStatus === 'completed' && prev !== 'completed') {
+      addToast({
+        title: 'Task completed',
+        description: task.title,
+        variant: 'success',
+        actionLabel: 'Undo',
+        onAction: () => {
+          void taskRepository.setTaskStatus(task.id, prev);
+        },
+      });
+    }
+  };
+
+  const handleToggleSubtask = async (task: StudyTask, subId: string) => {
+    const nextSubs = task.subtasks.map((s) =>
+      s.id === subId ? { ...s, completed: !s.completed } : s
+    );
+    await taskRepository.updateTask(task.id, { subtasks: nextSubs });
+  };
+
+  const handleSaveTaskEdits = async () => {
+    if (!editingTask) return;
+    await taskRepository.updateTask(editingTask.id, {
+      title: editingTask.title,
+      description: editingTask.description,
+      category: editingTask.category,
+      priority: editingTask.priority,
+      status: editingTask.status,
+      estimatedMinutes: editingTask.estimatedMinutes,
+      actualMinutes: editingTask.actualMinutes,
+      scheduledDate: editingTask.scheduledDate,
+      notes: editingTask.notes,
+    });
+    setEditingTask(null);
+    addToast({ title: 'Roadmap task updated', variant: 'success' });
+  };
+
+  const openAddTaskForDate = (date: string, dayNumber: number | null = null) => {
+    setNewTaskTitle('');
+    setNewTaskDesc('');
+    setNewTaskCategory('Development');
+    setNewTaskPriority('medium');
+    setNewTaskMinutes(60);
+    setNewTaskDate(date);
+    setNewTaskDayNum(dayNumber);
+    setNewTaskSubtasks('');
+    setAddModalOpen(true);
+  };
+
+  const handleCreateCustomTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    const subtasks = newTaskSubtasks
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((title) => ({ id: createId('sub'), title, completed: false }));
+
+    await taskRepository.createCustomTask({
+      dayNumber: newTaskDayNum,
+      scheduledDate: newTaskDate,
+      originalDate: newTaskDate,
+      title: newTaskTitle.trim(),
+      description: newTaskDesc.trim(),
+      subtopics: subtasks.map((s) => s.title),
+      category: newTaskCategory,
+      priority: newTaskPriority,
+      status: 'pending',
+      estimatedMinutes: newTaskMinutes,
+      actualMinutes: 0,
+      notes: '',
+      resourceUrls: [],
+      subtasks,
+      linkedSyllabusIds: [],
+    });
+    setAddModalOpen(false);
+    addToast({ title: 'Task added to roadmap', variant: 'success' });
+  };
+
+  const handleLaunchTimer = async (task: StudyTask) => {
+    if (timerStore.timer.status === 'idle') {
+      await timerStore.configure({
+        category: task.category,
+        taskId: task.id,
+        mode: 'pomodoro',
+        targetMs: settings.timerPreferences.pomodoroMinutes * 60_000,
+      });
+    }
+    navigate('/timer');
+  };
+
+  const handleScheduleRevision = async (task: StudyTask) => {
+    const res = await revisionService.scheduleForEntity({
+      entityType: 'custom',
+      entityId: task.id,
+      title: task.title,
+      category: task.category,
+      notes: task.description,
+    });
+    addToast({
+      title: res.created ? 'Scheduled for spaced repetition' : 'Already queued in revisions',
+      description: `Due ${formatDateDisplay(res.entry.dueDate, settings.dateFormat)}`,
+      variant: res.created ? 'success' : 'default',
+    });
+  };
+
+  const renderTaskRow = (t: StudyTask, showDayBadge = false) => {
+    const isExpanded = expandedTaskIds[t.id] ?? false;
+    return (
+      <div
+        key={t.id}
+        className="rounded-lg border border-border bg-bg p-3 text-xs space-y-2"
+      >
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() =>
+                handleTaskStatusChange(t, t.status === 'completed' ? 'pending' : 'completed')
+              }
+              aria-label={`Toggle completion for ${t.title}`}
+              className={`mt-0.5 flex h-5 w-5 min-h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded border transition-colors ${
+                t.status === 'completed'
+                  ? 'border-emerald-500 bg-emerald-500 text-white'
+                  : 'border-border bg-bg-surface hover:border-accent'
+              }`}
+            >
+              {t.status === 'completed' && <Check className="h-3 w-3" />}
+            </button>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {showDayBadge && t.dayNumber !== null && (
+                  <Badge variant="outline">Day {t.dayNumber}</Badge>
+                )}
+                <Badge variant="accent">{t.category}</Badge>
+                <Badge variant={PRIORITY_BADGE[t.priority]}>{t.priority}</Badge>
+                {t.isCustom && <Badge variant="outline">Custom</Badge>}
+                <span className="text-[11px] text-text-muted tabular-nums">
+                  {t.estimatedMinutes}m est · {t.actualMinutes}m actual
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedTaskIds((prev) => ({ ...prev, [t.id]: !isExpanded }))
+                }
+                className={`mt-1 text-left text-sm font-semibold block hover:text-accent transition-colors ${
+                  t.status === 'completed' ? 'line-through text-text-muted' : 'text-text-primary'
+                }`}
+              >
+                {t.title}
+              </button>
+
+              {t.subtopics.length > 0 && !isExpanded && (
+                <p className="mt-0.5 text-[11px] text-text-secondary truncate">
+                  {t.subtopics.join(' · ')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
+            <Select
+              value={t.status}
+              onChange={(e) => handleTaskStatusChange(t, e.target.value as TaskStatus)}
+              aria-label={`Status for ${t.title}`}
+              className="h-8 w-auto text-xs px-2"
+            >
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="skipped">Skipped</option>
+              <option value="postponed">Postponed</option>
+            </Select>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => handleLaunchTimer(t)}
+              title="Start study timer for this task"
+              aria-label="Start timer"
+            >
+              <Play className="h-3.5 w-3.5 text-accent" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => handleScheduleRevision(t)}
+              title="Schedule spaced repetition revision"
+              aria-label="Schedule revision"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => setEditingTask({ ...t })}
+              title="Edit / reschedule task"
+              aria-label="Edit task"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+            </Button>
+            {t.isCustom && (
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => taskRepository.deleteTask(t.id)}
+                title="Delete custom task"
+                aria-label="Delete custom task"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-red-500" />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {isExpanded && (
+          <div className="border-t border-border-subtle pt-2.5 pl-7 space-y-2">
+            {t.description && <p className="text-xs text-text-secondary">{t.description}</p>}
+            {t.subtasks.length > 0 && (
+              <div className="space-y-1">
+                {t.subtasks.map((sub) => (
+                  <label
+                    key={sub.id}
+                    className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sub.completed}
+                      onChange={() => handleToggleSubtask(t, sub.id)}
+                      className="h-4 w-4 accent-indigo-500"
+                    />
+                    <span className={sub.completed ? 'line-through text-text-muted' : ''}>
+                      {sub.title}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {t.resourceUrls.length > 0 && (
+              <div className="flex flex-wrap gap-3">
+                {t.resourceUrls.map((res) => (
+                  <a
+                    key={res.url}
+                    href={res.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
+                  >
+                    <span>{res.label}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ))}
+              </div>
+            )}
+            {t.notes && (
+              <p className="rounded bg-bg-surface p-2 text-xs text-text-secondary border border-border-subtle">
+                Note: {t.notes}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="16-Week Preparation Roadmap"
-        subtitle={`All ${roadmapDays.length} days (${formatDateDisplay(settings.startDate, settings.dateFormat)} – ${formatDateDisplay(settings.endDate, settings.dateFormat)})`}
+        subtitle={`All ${roadmapDays.length} days (${formatDateDisplay(settings.startDate, settings.dateFormat)} – ${formatDateDisplay(settings.endDate, settings.dateFormat)}) · View, complete, edit, reschedule & add tasks directly`}
+        actions={
+          <>
+            {viewMode === 'overview' && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setExpandedMonths({ 1: true, 2: true, 3: true, 4: true })}
+                >
+                  Expand All
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setExpandedMonths({ 1: false, 2: false, 3: false, 4: false })}
+                >
+                  Collapse All
+                </Button>
+              </>
+            )}
+            <Button size="sm" onClick={() => openAddTaskForDate(today, null)}>
+              <Plus className="h-4 w-4" />
+              <span>Add Task</span>
+            </Button>
+          </>
+        }
       />
 
       {/* View Switcher & Status Tabs */}
@@ -200,7 +589,8 @@ export function RoadmapPage() {
             [
               { id: 'overview', label: '4-Month Overview' },
               { id: 'week', label: 'Week-wise (7 Days)' },
-              { id: 'daily', label: 'Daily Tasks' },
+              { id: 'days112', label: 'All 112 Days' },
+              { id: 'daily', label: 'Task List' },
               { id: 'timeline', label: 'Timeline' },
               { id: 'gantt', label: 'Gantt View' },
             ] as { id: RoadmapViewMode; label: string }[]
@@ -219,7 +609,7 @@ export function RoadmapPage() {
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'all', label: 'All Tasks' },
+              { id: 'all', label: 'All' },
               { id: 'completed', label: 'Completed' },
               { id: 'pending', label: 'Pending' },
               { id: 'overdue', label: 'Overdue' },
@@ -251,9 +641,9 @@ export function RoadmapPage() {
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                if (e.target.value && viewMode === 'overview') setViewMode('daily');
+                if (e.target.value && viewMode === 'overview') setViewMode('days112');
               }}
-              placeholder="Search any day, topic, or subtopic..."
+              placeholder="Search any day, week, topic, subtopic, or note..."
               className="pl-9"
             />
           </div>
@@ -311,7 +701,8 @@ export function RoadmapPage() {
                         <h2 className="text-base font-semibold text-text-primary">{m.title}</h2>
                         <p className="mt-0.5 text-xs text-text-secondary">
                           {formatDateDisplay(m.startDate, settings.dateFormat)} –{' '}
-                          {formatDateDisplay(m.endDate, settings.dateFormat)} · {m.dsaTargetRange}
+                          {formatDateDisplay(m.endDate, settings.dateFormat)} · {m.dsaTargetRange} (
+                          {dsaSolvedCount} / {m.dsaCumulativeTarget} solved overall)
                         </p>
                       </div>
                     </div>
@@ -331,7 +722,11 @@ export function RoadmapPage() {
 
                   <div className="pl-7 space-y-1.5">
                     <ProgressBar value={m.percentage} />
-                    <p className="text-xs text-text-muted">Milestone: {m.milestone}</p>
+                    <p className="text-xs text-text-muted">
+                      Milestone: {m.milestone} · Plan: DSA {m.allocationHours.DSA}h · Dev{' '}
+                      {m.allocationHours.Development}h · Projects {m.allocationHours.Project}h · CS{' '}
+                      {m.allocationHours.CS}h · Interview {m.allocationHours.Interview}h
+                    </p>
                   </div>
                 </button>
 
@@ -406,7 +801,7 @@ export function RoadmapPage() {
         </div>
       )}
 
-      {/* WEEK VIEW: 7-Day Detail */}
+      {/* WEEK VIEW: 7-Day Full Interactive Detail */}
       {viewMode === 'week' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -431,79 +826,75 @@ export function RoadmapPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="text-base font-bold text-text-primary">
-                        Week {summary.weekNum} ({formatDateDisplay(summary.startDate, settings.dateFormat)} –{' '}
+                        Week {summary.weekNum} (
+                        {formatDateDisplay(summary.startDate, settings.dateFormat)} –{' '}
                         {formatDateDisplay(summary.endDate, settings.dateFormat)})
                       </h2>
                       <p className="text-xs text-text-secondary">
                         {summary.completedTasks}/{summary.totalTasks} tasks completed ·{' '}
                         {summary.actualHours}h / {summary.plannedHours}h study hours
+                        {summary.milestone ? ` · ${summary.milestone}` : ''}
                       </p>
                     </div>
                     <Badge variant="accent">{summary.percentage}%</Badge>
                   </div>
                 </Card>
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="space-y-3">
                   {summary.days.map((day) => {
-                    const dayTasks = tasksByDayNumber.get(day.dayNumber) ?? [];
-                    const done = dayTasks.filter((t) => t.status === 'completed').length;
+                    const roadmapDayTasks = tasksByDayNumber.get(day.dayNumber) ?? [];
+                    const customDayTasks = (tasksByDate.get(day.date) ?? []).filter(
+                      (t) => t.dayNumber === null
+                    );
+                    const allDayTasks = [...roadmapDayTasks, ...customDayTasks];
+                    const done = allDayTasks.filter((t) => t.status === 'completed').length;
                     return (
-                      <Card key={day.id} className="p-4 flex flex-col justify-between gap-3">
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/today?date=${day.date}`)}
-                              className="text-left text-sm font-semibold text-accent hover:underline"
-                            >
-                              Day {day.dayNumber} · {day.dayOfWeek} (
-                              {formatDateDisplay(day.date, settings.dateFormat)})
-                            </button>
-                            <Badge variant={done === dayTasks.length ? 'success' : 'outline'}>
-                              {done}/{dayTasks.length}
-                            </Badge>
+                      <Card key={day.id} className="p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-text-primary">
+                                Day {day.dayNumber} · {day.dayOfWeek} (
+                                {formatDateDisplay(day.date, settings.dateFormat)})
+                              </span>
+                              <Badge variant={done === allDayTasks.length ? 'success' : 'outline'}>
+                                {done}/{allDayTasks.length}
+                              </Badge>
+                              {day.practicalProject && (
+                                <Badge variant="accent">Project: {day.practicalProject}</Badge>
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-xs text-text-secondary">{day.focusSummary}</p>
+                            {day.milestoneNote && (
+                              <p className="mt-0.5 text-xs text-emerald-500 font-medium">
+                                Milestone: {day.milestoneNote}
+                              </p>
+                            )}
                           </div>
-                          <p className="mt-1 text-xs text-text-secondary">{day.focusSummary}</p>
-                          <div className="mt-3 space-y-2">
-                            {dayTasks.map((t) => (
-                              <div
-                                key={t.id}
-                                className="flex items-start justify-between gap-2 rounded-lg border border-border bg-bg p-2.5 text-xs"
-                              >
-                                <label className="flex items-start gap-2 cursor-pointer min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={t.status === 'completed'}
-                                    onChange={() => toggleTaskQuick(t.id, t.status)}
-                                    className="mt-0.5 h-4 w-4 rounded accent-emerald-500 shrink-0"
-                                  />
-                                  <div className="min-w-0">
-                                    <span
-                                      className={`font-medium block ${
-                                        t.status === 'completed'
-                                          ? 'line-through text-text-muted'
-                                          : 'text-text-primary'
-                                      }`}
-                                    >
-                                      {t.title}
-                                    </span>
-                                    <span className="text-[11px] text-text-muted">
-                                      {t.category} · {t.estimatedMinutes}m
-                                    </span>
-                                  </div>
-                                </label>
-                              </div>
-                            ))}
+
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => openAddTaskForDate(day.date, day.dayNumber)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Add</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => navigate(`/today?date=${day.date}`)}
+                            >
+                              <Calendar className="h-3.5 w-3.5" />
+                              <span>Planner</span>
+                            </Button>
                           </div>
                         </div>
 
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => navigate(`/today?date=${day.date}`)}
-                        >
-                          Open Day {day.dayNumber} in Daily Planner
-                        </Button>
+                        <div className="space-y-2">
+                          {allDayTasks.map((t) => renderTaskRow(t, false))}
+                        </div>
                       </Card>
                     );
                   })}
@@ -514,9 +905,70 @@ export function RoadmapPage() {
         </div>
       )}
 
-      {/* DAILY TASK VIEW (Filtered Search Results) */}
-      {viewMode === 'daily' && (
+      {/* ALL 112 DAYS VIEW */}
+      {viewMode === 'days112' && (
         <div className="space-y-3">
+          {filteredDays.length === 0 ? (
+            <EmptyState
+              icon={<ListChecks className="h-6 w-6" />}
+              title="No days match your filters"
+              description="Try clearing search or category/status filters."
+            />
+          ) : (
+            filteredDays.map((day) => {
+              const dayTasks = [
+                ...(tasksByDayNumber.get(day.dayNumber) ?? []),
+                ...(tasksByDate.get(day.date) ?? []).filter((t) => t.dayNumber === null),
+              ].filter(matchesTaskFilters);
+              const done = dayTasks.filter((t) => t.status === 'completed').length;
+              return (
+                <Card key={day.id} className="p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">
+                          M{day.monthNumber} · W{day.weekNumber} · Day {day.dayNumber}
+                        </Badge>
+                        <span className="text-sm font-semibold text-text-primary">
+                          {day.dayOfWeek} ({formatDateDisplay(day.date, settings.dateFormat)})
+                        </span>
+                        <Badge variant={done === dayTasks.length && dayTasks.length > 0 ? 'success' : 'default'}>
+                          {done}/{dayTasks.length}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-text-secondary">{day.focusSummary}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openAddTaskForDate(day.date, day.dayNumber)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => navigate(`/today?date=${day.date}`)}
+                      >
+                        Open Day
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {dayTasks.map((t) => renderTaskRow(t, false))}
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* DAILY TASK VIEW (Filtered Search Results across Roadmap + Custom) */}
+      {viewMode === 'daily' && (
+        <div className="space-y-2.5">
           {filteredTasks.length === 0 ? (
             <EmptyState
               icon={<Filter className="h-6 w-6" />}
@@ -524,48 +976,7 @@ export function RoadmapPage() {
               description="Try clearing your search or status/category filters."
             />
           ) : (
-            filteredTasks.map((t) => (
-              <Card key={t.id} className="p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={t.status === 'completed'}
-                      onChange={() => toggleTaskQuick(t.id, t.status)}
-                      aria-label={`Complete ${t.title}`}
-                      className="mt-1 h-4 w-4 rounded accent-emerald-500 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline">Day {t.dayNumber}</Badge>
-                        <Badge variant="accent">{t.category}</Badge>
-                        <Badge variant={t.status === 'completed' ? 'success' : 'warning'}>
-                          {t.status}
-                        </Badge>
-                        <span className="text-xs text-text-muted">
-                          {formatDateDisplay(t.scheduledDate, settings.dateFormat)}
-                        </span>
-                      </div>
-                      <h3
-                        className={`mt-1 text-sm font-semibold ${
-                          t.status === 'completed' ? 'line-through text-text-muted' : 'text-text-primary'
-                        }`}
-                      >
-                        {t.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs text-text-secondary">{t.subtopics.join(' · ')}</p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => navigate(`/today?date=${t.scheduledDate}`)}
-                  >
-                    Open Day
-                  </Button>
-                </div>
-              </Card>
-            ))
+            filteredTasks.map((t) => renderTaskRow(t, true))
           )}
         </div>
       )}
@@ -592,7 +1003,8 @@ export function RoadmapPage() {
                     </h3>
                     <p className="text-xs text-text-muted">
                       {formatDateDisplay(w.startDate, settings.dateFormat)} –{' '}
-                      {formatDateDisplay(w.endDate, settings.dateFormat)}
+                      {formatDateDisplay(w.endDate, settings.dateFormat)} · {w.actualHours}h /{' '}
+                      {w.plannedHours}h
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -611,9 +1023,7 @@ export function RoadmapPage() {
                     </Button>
                   </div>
                 </div>
-                {w.milestone && (
-                  <p className="mt-1 text-xs text-text-secondary">{w.milestone}</p>
-                )}
+                {w.milestone && <p className="mt-1 text-xs text-text-secondary">{w.milestone}</p>}
               </div>
             ))}
           </div>
@@ -673,33 +1083,272 @@ export function RoadmapPage() {
 
               {/* Project tracks across weeks */}
               <div className="pt-3 border-t border-border space-y-2">
-                <div className="grid grid-cols-[140px_1fr] items-center gap-2 text-xs">
-                  <div className="font-medium text-emerald-400">Cook Track</div>
-                  <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1">
-                    <div
-                      style={{ gridColumn: '5 / span 4' }}
-                      className="h-6 rounded bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-[10px] text-emerald-400"
-                    >
-                      Weeks 5–8
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-[140px_1fr] items-center gap-2 text-xs">
-                  <div className="font-medium text-indigo-400">TaskForge SaaS</div>
-                  <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1">
-                    <div
-                      style={{ gridColumn: '9 / span 7' }}
-                      className="h-6 rounded bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-[10px] text-indigo-400"
-                    >
-                      Weeks 9–15 (Flagship)
-                    </div>
-                  </div>
-                </div>
+                {projects
+                  .filter((p) => p.enabled)
+                  .map((p) => {
+                    const span = Math.max(1, p.endWeek - p.startWeek + 1);
+                    return (
+                      <div
+                        key={p.id}
+                        className="grid grid-cols-[140px_1fr] items-center gap-2 text-xs"
+                      >
+                        <div className="font-medium text-emerald-400 truncate">{p.name}</div>
+                        <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1">
+                          <button
+                            type="button"
+                            onClick={() => navigate('/projects')}
+                            style={{ gridColumn: `${p.startWeek} / span ${span}` }}
+                            className="h-6 rounded bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-[10px] text-emerald-400 hover:border-emerald-400"
+                          >
+                            Weeks {p.startWeek}–{p.endWeek}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           </CardContent>
         </Card>
       )}
+
+      {/* Edit / Reschedule Task Modal */}
+      <Modal
+        open={Boolean(editingTask)}
+        onClose={() => setEditingTask(null)}
+        title="Edit / Reschedule Roadmap Task"
+      >
+        {editingTask && (
+          <div className="space-y-3.5">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Title</label>
+              <Input
+                value={editingTask.title}
+                onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Description
+              </label>
+              <Textarea
+                rows={2}
+                value={editingTask.description}
+                onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  Category
+                </label>
+                <Select
+                  value={editingTask.category}
+                  onChange={(e) =>
+                    setEditingTask({
+                      ...editingTask,
+                      category: e.target.value as StudyCategory,
+                    })
+                  }
+                >
+                  {STUDY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  Priority
+                </label>
+                <Select
+                  value={editingTask.priority}
+                  onChange={(e) =>
+                    setEditingTask({
+                      ...editingTask,
+                      priority: e.target.value as TaskPriority,
+                    })
+                  }
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">Status</label>
+                <Select
+                  value={editingTask.status}
+                  onChange={(e) =>
+                    setEditingTask({
+                      ...editingTask,
+                      status: e.target.value as TaskStatus,
+                    })
+                  }
+                >
+                  <option value="pending">Pending</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="skipped">Skipped</option>
+                  <option value="postponed">Postponed</option>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">Date</label>
+                <Input
+                  type="date"
+                  value={editingTask.scheduledDate}
+                  onChange={(e) =>
+                    setEditingTask({ ...editingTask, scheduledDate: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  Est. Min
+                </label>
+                <Input
+                  type="number"
+                  value={editingTask.estimatedMinutes}
+                  onChange={(e) =>
+                    setEditingTask({
+                      ...editingTask,
+                      estimatedMinutes: Number(e.target.value) || 0,
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-text-secondary">
+                  Actual Min
+                </label>
+                <Input
+                  type="number"
+                  value={editingTask.actualMinutes}
+                  onChange={(e) =>
+                    setEditingTask({
+                      ...editingTask,
+                      actualMinutes: Number(e.target.value) || 0,
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Notes</label>
+              <Textarea
+                value={editingTask.notes}
+                onChange={(e) => setEditingTask({ ...editingTask, notes: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setEditingTask(null)}>
+                Cancel
+              </Button>
+              <Button onClick={handleSaveTaskEdits}>Save Changes</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Add Custom Task Modal */}
+      <Modal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title="Add Task to Roadmap"
+      >
+        <form onSubmit={handleCreateCustomTask} className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-text-secondary">Title *</label>
+            <Input
+              value={newTaskTitle}
+              onChange={(e) => setNewTaskTitle(e.target.value)}
+              placeholder="e.g. Revise Graph Topological Sort"
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Category
+              </label>
+              <Select
+                value={newTaskCategory}
+                onChange={(e) => setNewTaskCategory(e.target.value as StudyCategory)}
+              >
+                {STUDY_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Priority
+              </label>
+              <Select
+                value={newTaskPriority}
+                onChange={(e) => setNewTaskPriority(e.target.value as TaskPriority)}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Minutes
+              </label>
+              <Input
+                type="number"
+                min={5}
+                value={newTaskMinutes}
+                onChange={(e) => setNewTaskMinutes(Number(e.target.value) || 30)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">Date</label>
+              <Input
+                type="date"
+                value={newTaskDate}
+                onChange={(e) => setNewTaskDate(e.target.value)}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-text-secondary">
+              Description
+            </label>
+            <Textarea
+              rows={2}
+              value={newTaskDesc}
+              onChange={(e) => setNewTaskDesc(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-text-secondary">
+              Subtasks (one per line)
+            </label>
+            <Textarea
+              rows={2}
+              value={newTaskSubtasks}
+              onChange={(e) => setNewTaskSubtasks(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setAddModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Add Task</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
