@@ -113,10 +113,16 @@ The repository includes `.github/workflows/deploy.yml` configured for GitHub Pag
 
 ---
 
-## Backup, Restore & Desktop ↔ Mobile Transfer
+## Backup, Restore & Cross-Device Cloud Sync
 
-Because DevSprint is 100% frontend-only with **no backend server**, all data is stored locally in your browser's IndexedDB:
+DevSprint runs with **no custom backend server** and stores your working data locally in IndexedDB. You can sync across desktop, mobile, or any browser in two ways:
 
+### Option A — Private GitHub Gist Cloud Sync (With Credentials)
+1. Generate a GitHub Personal Access Token (`gist` scope / Gists read & write).
+2. Open **Settings & Backup → Cloud Sync (Private GitHub Gist)** on your laptop or phone, enter your token and an optional **Encryption Passphrase** (client-side AES-256-GCM encryption), and click **Connect & Detect Gist**.
+3. Click **Push Local → Cloud** (or the **Sync** button in the top bar) on one device, and **Pull Cloud → Preview** (or enable **Auto-pull & merge on app open**) on any other device. Your token is stored only in that browser's `localStorage` and never committed or exported.
+
+### Option B — Manual JSON File Transfer
 - **Export:** Go to **Settings & Backup → Export JSON Backup** to download `devsprint-backup-YYYY-MM-DD.json`.
 - **Transfer to another device:** Send the `.json` file to your phone/laptop, open **Settings & Backup → Import JSON Backup**, review the preview summary, choose **Merge** (non-destructive) or **Replace**, and confirm.
 - **CSV / Calendar Exports:** Export study sessions, DSA problems, or job applications as CSV, or export Calendar views as `.ics`.

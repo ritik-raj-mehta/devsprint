@@ -3,6 +3,7 @@ import { db } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
 import { taskRepository } from '@/repositories';
 import { backupService } from '@/services/backupService';
+import { decryptPayloadText, encryptPayloadText } from '@/services/gistSyncService';
 import { revisionService } from '@/services/revisionService';
 import { settingsService } from '@/services/settingsService';
 import { computeElapsedMs, useTimerStore } from '@/stores/timerStore';
@@ -100,5 +101,17 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     await backupService.importBackup(payload, 'replace');
     const restoredTask = await db.tasks.get('rm-day-002-dsa');
     expect(restoredTask?.status).toBe('completed');
+  });
+
+  it('encrypts and decrypts backup payload text with AES-GCM passphrase', async () => {
+    const sample = JSON.stringify({ hello: 'DevSprint', count: 112 });
+    const encrypted = await encryptPayloadText(sample, 'my-secret-pass');
+    expect(encrypted).toContain('"encrypted": true');
+    expect(encrypted).not.toContain('DevSprint');
+
+    const decrypted = await decryptPayloadText(encrypted, 'my-secret-pass');
+    expect(decrypted).toBe(sample);
+
+    await expect(decryptPayloadText(encrypted, 'wrong-pass')).rejects.toThrow();
   });
 });

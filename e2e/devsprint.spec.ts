@@ -38,9 +38,11 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.reload();
     await expect(page.getByText('E2E Test Persistence Task')).toBeVisible();
 
-    // Check Roadmap 112-day & Gantt view
+    // Check Roadmap 112-day, All 112 Days CRUD & Gantt view
     await page.goto('/roadmap');
     await expect(page.getByText('All 112 days')).toBeVisible();
+    await page.getByRole('button', { name: 'All 112 Days' }).click();
+    await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
     await page.getByRole('button', { name: 'Gantt View' }).click();
     await expect(page.getByText('16-Week Gantt Roadmap')).toBeVisible();
 
@@ -53,11 +55,12 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.goto('/timer');
     await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
 
-    // Check Settings theme toggle
+    // Check Settings theme toggle & Cloud Sync section
     await page.goto('/settings');
-    await page.getByRole('button', { name: 'Light' }).click();
+    await expect(page.getByText('Cloud Sync (Private GitHub Gist)')).toBeVisible();
+    await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/light/);
-    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
 
     // Verify nested route reload & PWA manifest availability
