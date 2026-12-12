@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Database,
   Download,
+  Eye,
+  EyeOff,
   HardDrive,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
+  Unplug,
   Upload,
 } from 'lucide-react';
 import { ACCENT_OPTIONS } from '@/constants';
@@ -21,6 +27,13 @@ import {
 } from '@/hooks/useAppData';
 import { projectRepository } from '@/repositories';
 import { backupService, type BackupPreview } from '@/services/backupService';
+import {
+  clearGistConfig,
+  gistSyncService,
+  loadGistConfig,
+  saveGistConfig,
+  type GistSyncConfig,
+} from '@/services/gistSyncService';
 import { settingsService } from '@/services/settingsService';
 import { useAppStore } from '@/stores/appStore';
 import type {
@@ -82,6 +95,11 @@ export function SettingsPage() {
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetText, setResetText] = useState('');
+
+  const [gistConfig, setGistConfig] = useState<GistSyncConfig>(() => loadGistConfig());
+  const [showToken, setShowToken] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [connectedUser, setConnectedUser] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(settings);
@@ -544,6 +562,226 @@ export function SettingsPage() {
                 </button>
               ))}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Cloud Sync (Private GitHub Gist) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Cloud className="h-4 w-4 text-accent" />
+            <span>Cloud Sync (Private GitHub Gist)</span>
+          </CardTitle>
+          <Badge variant={gistConfig.token ? 'success' : 'outline'}>
+            {gistConfig.lastSyncedAt
+              ? `Synced ${formatDateDisplay(gistConfig.lastSyncedAt.slice(0, 10), settings.dateFormat)}`
+              : gistConfig.token
+                ? 'Configured'
+                : 'Not Connected'}
+          </Badge>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-xl border border-border bg-bg p-3.5 text-xs text-text-secondary space-y-1.5">
+            <p className="font-semibold text-text-primary">
+              Sync Across Mobile, Desktop, or Any Browser (Free, Zero-Backend)
+            </p>
+            <p>
+              Enter the same GitHub Personal Access Token (with <code>gist</code> permission) and
+              optional encryption passphrase on your phone and laptop. Your credentials stay strictly
+              in this browser&apos;s <code>localStorage</code> and are never uploaded or committed.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                GitHub Personal Access Token (gist scope)
+              </label>
+              <div className="flex gap-1.5">
+                <Input
+                  type={showToken ? 'text' : 'password'}
+                  value={gistConfig.token}
+                  onChange={(e) => {
+                    const next = { ...gistConfig, token: e.target.value };
+                    setGistConfig(next);
+                    saveGistConfig(next);
+                  }}
+                  placeholder="ghp_... or github_pat_..."
+                />
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  onClick={() => setShowToken((s) => !s)}
+                  aria-label={showToken ? 'Hide token' : 'Show token'}
+                >
+                  {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Encryption Passphrase (optional AES-256-GCM)
+              </label>
+              <Input
+                type="password"
+                value={gistConfig.passphrase}
+                onChange={(e) => {
+                  const next = { ...gistConfig, passphrase: e.target.value };
+                  setGistConfig(next);
+                  saveGistConfig(next);
+                }}
+                placeholder="Leave blank for plain JSON or set secret key"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-text-secondary">
+                Private Gist ID (auto-detected on Connect / Pull)
+              </label>
+              <Input
+                value={gistConfig.gistId}
+                onChange={(e) => {
+                  const next = { ...gistConfig, gistId: e.target.value };
+                  setGistConfig(next);
+                  saveGistConfig(next);
+                }}
+                placeholder="Auto-filled when you connect or push"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2.5 text-xs text-text-secondary cursor-pointer min-h-[40px]">
+              <input
+                type="checkbox"
+                checked={gistConfig.autoPullOnLoad}
+                onChange={(e) => {
+                  const next = { ...gistConfig, autoPullOnLoad: e.target.checked };
+                  setGistConfig(next);
+                  saveGistConfig(next);
+                }}
+                className="h-4 w-4 accent-indigo-500"
+              />
+              <span>Auto-pull & merge newer cloud backup on app open</span>
+            </label>
+          </div>
+
+          {connectedUser && (
+            <p className="text-xs text-emerald-500">
+              Connected as <strong>@{connectedUser}</strong>
+              {gistConfig.gistId ? ` · Gist ID: ${gistConfig.gistId}` : ''}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={syncBusy || !gistConfig.token.trim()}
+              onClick={async () => {
+                setSyncBusy(true);
+                try {
+                  const res = await gistSyncService.verifyTokenAndFindGist(gistConfig.token);
+                  setConnectedUser(res.login);
+                  if (res.existingGistId) {
+                    const next = { ...gistConfig, gistId: res.existingGistId };
+                    setGistConfig(next);
+                    saveGistConfig(next);
+                  }
+                  addToast({
+                    title: `Connected as @${res.login}`,
+                    description: res.existingGistId
+                      ? `Found existing cloud backup (${res.existingGistId})`
+                      : 'No existing cloud gist yet — click Push to create one.',
+                    variant: 'success',
+                  });
+                } catch (err) {
+                  addToast({
+                    title: 'GitHub connection failed',
+                    description: err instanceof Error ? err.message : 'Check token',
+                    variant: 'error',
+                  });
+                } finally {
+                  setSyncBusy(false);
+                }
+              }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              <span>Connect & Detect Gist</span>
+            </Button>
+
+            <Button
+              type="button"
+              disabled={syncBusy || !gistConfig.token.trim()}
+              onClick={async () => {
+                setSyncBusy(true);
+                try {
+                  const res = await gistSyncService.pushToGist(gistConfig);
+                  setGistConfig(loadGistConfig());
+                  addToast({
+                    title: 'Pushed backup to Private GitHub Gist',
+                    description: `Gist ${res.gistId} updated.`,
+                    variant: 'success',
+                  });
+                } catch (err) {
+                  addToast({
+                    title: 'Cloud push failed',
+                    description: err instanceof Error ? err.message : 'Unable to push',
+                    variant: 'error',
+                  });
+                } finally {
+                  setSyncBusy(false);
+                }
+              }}
+            >
+              <CloudUpload className="h-4 w-4" />
+              <span>Push Local → Cloud</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={syncBusy || !gistConfig.token.trim()}
+              onClick={async () => {
+                setSyncBusy(true);
+                try {
+                  const res = await gistSyncService.pullPreviewFromGist(gistConfig);
+                  setGistConfig(loadGistConfig());
+                  setPreview(res.preview);
+                  setReplaceConfirmed(false);
+                } catch (err) {
+                  addToast({
+                    title: 'Cloud pull failed',
+                    description: err instanceof Error ? err.message : 'Unable to pull',
+                    variant: 'error',
+                  });
+                } finally {
+                  setSyncBusy(false);
+                }
+              }}
+            >
+              <CloudDownload className="h-4 w-4" />
+              <span>Pull Cloud → Preview</span>
+            </Button>
+
+            {gistConfig.token && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  clearGistConfig();
+                  setGistConfig(loadGistConfig());
+                  setConnectedUser(null);
+                  addToast({ title: 'Disconnected GitHub Gist credentials', variant: 'warning' });
+                }}
+              >
+                <Unplug className="h-4 w-4" />
+                <span>Forget Credentials</span>
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

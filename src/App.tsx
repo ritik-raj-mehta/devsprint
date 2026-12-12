@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AppRouter } from '@/app/router/AppRouter';
 import { ensureDatabaseSeeded } from '@/database/seed';
+import { backupService } from '@/services/backupService';
+import { gistSyncService, loadGistConfig, saveGistConfig } from '@/services/gistSyncService';
 import { applyThemeToDocument, settingsService } from '@/services/settingsService';
 import { useTimerStore } from '@/stores/timerStore';
 
@@ -16,6 +18,31 @@ export function App() {
         const settings = await settingsService.getSettings();
         applyThemeToDocument(settings.theme, settings.accentColor);
         await useTimerStore.getState().hydrate();
+
+        // Optional non-destructive auto-pull from Private GitHub Gist when enabled
+        const gistCfg = loadGistConfig();
+        if (gistCfg.autoPullOnLoad && gistCfg.token && navigator.onLine) {
+          void (async () => {
+            try {
+              const pulled = await gistSyncService.pullPreviewFromGist(gistCfg);
+              if (
+                pulled.preview.valid &&
+                pulled.preview.payload &&
+                (!gistCfg.lastSyncedAt ||
+                  pulled.preview.payload.exportedAt > gistCfg.lastSyncedAt)
+              ) {
+                await backupService.importBackup(pulled.preview.payload, 'merge');
+                saveGistConfig({
+                  ...loadGistConfig(),
+                  lastSyncedAt: pulled.preview.payload.exportedAt,
+                });
+              }
+            } catch {
+              // Silent background fallback if offline or token expired
+            }
+          })();
+        }
+
         if (active) setReady(true);
       } catch (err) {
         console.error('Failed to initialize DevSprint database:', err);

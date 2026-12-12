@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  CloudUpload,
   Moon,
   Plus,
   Sun,
@@ -9,7 +10,9 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useSettings } from '@/hooks/useAppData';
+import { gistSyncService, loadGistConfig } from '@/services/gistSyncService';
 import { settingsService } from '@/services/settingsService';
+import { useAppStore } from '@/stores/appStore';
 import { computeElapsedMs, useTimerStore } from '@/stores/timerStore';
 import { formatDateDisplay, formatStopwatch, getTodayInTimezone } from '@/utils/date';
 import { getPreparationTimelineState } from '@/utils/progress';
@@ -18,6 +21,8 @@ import { Button, Badge } from '@/components/ui';
 export function TopBar() {
   const settings = useSettings();
   const { timer } = useTimerStore();
+  const { addToast } = useAppStore();
+  const [syncingCloud, setSyncingCloud] = useState(false);
   const [, setTick] = useState(0);
   const [online, setOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -93,6 +98,34 @@ export function TopBar() {
             <WifiOff className="h-3 w-3" />
             Offline
           </Badge>
+        )}
+
+        {online && loadGistConfig().token && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={syncingCloud}
+            onClick={async () => {
+              setSyncingCloud(true);
+              try {
+                await gistSyncService.pushToGist(loadGistConfig());
+                addToast({ title: 'Synced to GitHub Gist', variant: 'success' });
+              } catch (err) {
+                addToast({
+                  title: 'Cloud sync failed',
+                  description: err instanceof Error ? err.message : 'Check Settings',
+                  variant: 'error',
+                });
+              } finally {
+                setSyncingCloud(false);
+              }
+            }}
+            title="Push local progress to Private GitHub Gist"
+            aria-label="Sync to cloud"
+          >
+            <CloudUpload className="h-4 w-4 text-accent" />
+            <span className="hidden md:inline">{syncingCloud ? 'Syncing...' : 'Sync'}</span>
+          </Button>
         )}
 
         {timer.status !== 'idle' && (
