@@ -1,0 +1,231 @@
+import { db } from '@/database/db';
+import type {
+  ActiveTimerState,
+  DsaProblem,
+  InterviewQuestion,
+  JobApplication,
+  LearningResource,
+  MachineCodingChallenge,
+  MockInterview,
+  NoteRecord,
+  ProjectRecord,
+  ProjectTask,
+  ReadinessItem,
+  RevisionEntry,
+  RoutineCompletion,
+  StudySession,
+  StudyTask,
+  SyllabusTopic,
+  TaskStatus,
+} from '@/types';
+import { createId } from '@/utils/cn';
+
+export const taskRepository = {
+  getAll: () => db.tasks.toArray(),
+  getByDate: (date: string) => db.tasks.where('scheduledDate').equals(date).toArray(),
+  getByDayNumber: (dayNumber: number) => db.tasks.where('dayNumber').equals(dayNumber).toArray(),
+
+  async createCustomTask(
+    input: Omit<StudyTask, 'id' | 'isCustom' | 'createdAt' | 'updatedAt' | 'completedAt'>
+  ): Promise<StudyTask> {
+    const now = new Date().toISOString();
+    const task: StudyTask = {
+      ...input,
+      id: createId('task'),
+      isCustom: true,
+      completedAt: input.status === 'completed' ? now : null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await db.tasks.put(task);
+    return task;
+  },
+
+  async updateTask(id: string, patch: Partial<StudyTask>): Promise<void> {
+    const now = new Date().toISOString();
+    const existing = await db.tasks.get(id);
+    if (!existing) return;
+    const nextStatus = patch.status ?? existing.status;
+    const completedAt =
+      nextStatus === 'completed'
+        ? existing.completedAt ?? now
+        : patch.status
+          ? null
+          : existing.completedAt;
+
+    await db.tasks.update(id, {
+      ...patch,
+      completedAt,
+      updatedAt: now,
+    });
+
+    // Sync linked syllabus topics when a roadmap task is completed/reopened
+    if (patch.status && existing.linkedSyllabusIds.length > 0) {
+      if (patch.status === 'completed') {
+        await db.syllabusTopics
+          .where('id')
+          .anyOf(existing.linkedSyllabusIds)
+          .modify((topic) => {
+            if (!topic.completed) {
+              topic.completed = true;
+              topic.completedAt = now;
+              topic.updatedAt = now;
+            }
+          });
+      }
+    }
+  },
+
+  async setTaskStatus(id: string, status: TaskStatus): Promise<void> {
+    await this.updateTask(id, { status });
+  },
+
+  async deleteTask(id: string): Promise<void> {
+    const existing = await db.tasks.get(id);
+    if (!existing || !existing.isCustom) return;
+    await db.tasks.delete(id);
+  },
+
+  async resetDayProgress(date: string): Promise<void> {
+    const now = new Date().toISOString();
+    await db.transaction('rw', [db.tasks, db.routineCompletions], async () => {
+      await db.tasks
+        .where('scheduledDate')
+        .equals(date)
+        .modify((task) => {
+          task.status = 'pending';
+          task.actualMinutes = 0;
+          task.completedAt = null;
+          task.subtasks = task.subtasks.map((s) => ({ ...s, completed: false }));
+          task.updatedAt = now;
+        });
+      await db.routineCompletions.where('date').equals(date).delete();
+    });
+  },
+};
+
+export const routineRepository = {
+  getByDate: (date: string) => db.routineCompletions.where('date').equals(date).toArray(),
+  async toggleSlot(date: string, slotId: string, completed: boolean): Promise<void> {
+    const id = `${date}::${slotId}`;
+    const record: RoutineCompletion = {
+      id,
+      date,
+      slotId,
+      completed,
+      updatedAt: new Date().toISOString(),
+    };
+    await db.routineCompletions.put(record);
+  },
+};
+
+export const dsaRepository = {
+  getTopics: () => db.dsaTopics.orderBy('order').toArray(),
+  getProblems: () => db.dsaProblems.toArray(),
+  async saveProblem(problem: DsaProblem): Promise<void> {
+    await db.dsaProblems.put({ ...problem, updatedAt: new Date().toISOString() });
+  },
+  async deleteProblem(id: string): Promise<void> {
+    await db.dsaProblems.delete(id);
+  },
+};
+
+export const syllabusRepository = {
+  getAll: () => db.syllabusTopics.toArray(),
+  async updateTopic(id: string, patch: Partial<SyllabusTopic>): Promise<void> {
+    const existing = await db.syllabusTopics.get(id);
+    if (!existing) return;
+    const now = new Date().toISOString();
+    const nextCompleted = patch.completed ?? existing.completed;
+    await db.syllabusTopics.update(id, {
+      ...patch,
+      completedAt: nextCompleted ? existing.completedAt ?? now : null,
+      updatedAt: now,
+    });
+  },
+};
+
+export const revisionRepository = {
+  getAll: () => db.revisions.toArray(),
+  async save(entry: RevisionEntry): Promise<void> {
+    await db.revisions.put({ ...entry, updatedAt: new Date().toISOString() });
+  },
+  async remove(id: string): Promise<void> {
+    await db.revisions.delete(id);
+  },
+};
+
+export const projectRepository = {
+  getProjects: () => db.projects.toArray(),
+  getTasks: () => db.projectTasks.toArray(),
+  async saveProject(project: ProjectRecord): Promise<void> {
+    await db.projects.put({ ...project, updatedAt: new Date().toISOString() });
+  },
+  async saveTask(task: ProjectTask): Promise<void> {
+    await db.projectTasks.put({ ...task, updatedAt: new Date().toISOString() });
+  },
+  async deleteTask(id: string): Promise<void> {
+    await db.projectTasks.delete(id);
+  },
+};
+
+export const timerRepository = {
+  getSessions: () => db.studySessions.toArray(),
+  getActiveTimer: () => db.activeTimer.get('active'),
+  async saveActiveTimer(state: ActiveTimerState): Promise<void> {
+    await db.activeTimer.put(state);
+  },
+  async recordSession(session: StudySession): Promise<void> {
+    await db.studySessions.put(session);
+  },
+  async deleteSession(id: string): Promise<void> {
+    await db.studySessions.delete(id);
+  },
+};
+
+export const notesRepository = {
+  getAll: () => db.notes.toArray(),
+  async save(note: NoteRecord): Promise<void> {
+    await db.notes.put({ ...note, updatedAt: new Date().toISOString() });
+  },
+  async delete(id: string): Promise<void> {
+    await db.notes.delete(id);
+  },
+};
+
+export const resourceRepository = {
+  getAll: () => db.resources.toArray(),
+  async save(resource: LearningResource): Promise<void> {
+    await db.resources.put({ ...resource, updatedAt: new Date().toISOString() });
+  },
+  async delete(id: string): Promise<void> {
+    await db.resources.delete(id);
+  },
+};
+
+export const interviewRepository = {
+  getQuestions: () => db.interviewQuestions.toArray(),
+  saveQuestion: (q: InterviewQuestion) =>
+    db.interviewQuestions.put({ ...q, updatedAt: new Date().toISOString() }),
+  deleteQuestion: (id: string) => db.interviewQuestions.delete(id),
+
+  getMachineCoding: () => db.machineCoding.toArray(),
+  saveMachineCoding: (m: MachineCodingChallenge) =>
+    db.machineCoding.put({ ...m, updatedAt: new Date().toISOString() }),
+
+  getMockInterviews: () => db.mockInterviews.toArray(),
+  saveMockInterview: (m: MockInterview) =>
+    db.mockInterviews.put({ ...m, updatedAt: new Date().toISOString() }),
+  deleteMockInterview: (id: string) => db.mockInterviews.delete(id),
+
+  getReadiness: () => db.readinessChecklist.toArray(),
+  saveReadiness: (r: ReadinessItem) =>
+    db.readinessChecklist.put({ ...r, updatedAt: new Date().toISOString() }),
+};
+
+export const jobRepository = {
+  getAll: () => db.jobApplications.toArray(),
+  save: (job: JobApplication) =>
+    db.jobApplications.put({ ...job, updatedAt: new Date().toISOString() }),
+  delete: (id: string) => db.jobApplications.delete(id),
+};
