@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DevSprint</title>
+    <script>
+      // Single Page App redirect for GitHub Pages (supports project subpaths)
+      (function () {
+        var l = window.location;
+        var pathSegmentsToKeep = l.pathname.split('/').filter(Boolean).length > 1 ? 1 : 0;
+        var repoPrefix = pathSegmentsToKeep
+          ? '/' + l.pathname.split('/').filter(Boolean)[0]
+          : '';
+        var routePath = l.pathname.slice(repoPrefix.length) || '/';
+        var target =
+          l.protocol +
+          '//' +
+          l.hostname +
+          (l.port ? ':' + l.port : '') +
+          repoPrefix +
+          '/?p=' +
+          encodeURIComponent(routePath + l.search + l.hash);
+        l.replace(target);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

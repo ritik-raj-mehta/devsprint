@@ -1,0 +1,272 @@
+import { create } from 'zustand';
+import { db } from '@/database/db';
+import type { ActiveTimerState, StudyCategory, StudySession, TimerMode } from '@/types';
+import { createId } from '@/utils/cn';
+import { getTodayInTimezone } from '@/utils/date';
+
+const savedTokens = new Set<string>();
+
+export function playCompletionTone(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freqs = [523.25, 659.25, 783.99];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.36);
+    });
+  } catch {
+    // Ignore audio context blocks
+  }
+}
+
+export function triggerBrowserNotification(title: string, body: string): void {
+  if (typeof Notification === 'undefined') return;
+  if (Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body, icon: './icons/icon-192.png' });
+    } catch {
+      // Ignore environments restricting Notification constructor
+    }
+  }
+}
+
+export function getModeDurationMinutes(
+  mode: TimerMode,
+  customMinutes: number,
+  prefs: { pomodoroMinutes: number; focusMinutes: number; shortBreakMinutes: number; longBreakMinutes: number }
+): number | null {
+  switch (mode) {
+    case 'stopwatch':
+      return null;
+    case 'pomodoro':
+      return prefs.pomodoroMinutes;
+    case 'focus50':
+      return prefs.focusMinutes;
+    case 'short_break':
+      return prefs.shortBreakMinutes;
+    case 'long_break':
+      return prefs.longBreakMinutes;
+    case 'custom':
+      return Math.max(1, customMinutes);
+  }
+}
+
+export function computeElapsedMs(timer: ActiveTimerState, nowMs = Date.now()): number {
+  const runningDelta =
+    timer.status === 'running' && timer.startedAtMs !== null ? Math.max(0, nowMs - timer.startedAtMs) : 0;
+  return timer.accumulatedMs + runningDelta;
+}
+
+interface TimerStoreState {
+  timer: ActiveTimerState;
+  initialized: boolean;
+  customMinutes: number;
+  completionTriggeredToken: string | null;
+  hydrate: () => Promise<void>;
+  setCustomMinutes: (mins: number) => void;
+  configure: (patch: Partial<Pick<ActiveTimerState, 'mode' | 'category' | 'taskId' | 'notes' | 'targetMs'>>) => Promise<void>;
+  start: () => Promise<void>;
+  pause: () => Promise<void>;
+  resume: () => Promise<void>;
+  reset: () => Promise<void>;
+  stopAndSave: (overrideNotes?: string) => Promise<StudySession | null>;
+  checkTargetCompletion: () => Promise<StudySession | null>;
+}
+
+const DEFAULT_TIMER: ActiveTimerState = {
+  id: 'active',
+  mode: 'pomodoro',
+  status: 'idle',
+  startedAtMs: null,
+  accumulatedMs: 0,
+  targetMs: 25 * 60_000,
+  category: 'DSA',
+  taskId: null,
+  notes: '',
+  sessionToken: null,
+};
+
+export const useTimerStore = create<TimerStoreState>((set, get) => ({
+  timer: DEFAULT_TIMER,
+  initialized: false,
+  customMinutes: 45,
+  completionTriggeredToken: null,
+
+  hydrate: async () => {
+    const stored = await db.activeTimer.get('active');
+    if (stored) {
+      set({ timer: stored, initialized: true });
+    } else {
+      await db.activeTimer.put(DEFAULT_TIMER);
+      set({ timer: DEFAULT_TIMER, initialized: true });
+    }
+  },
+
+  setCustomMinutes: (mins) => set({ customMinutes: Math.max(1, Math.min(360, mins)) }),
+
+  configure: async (patch) => {
+    const current = get().timer;
+    if (current.status !== 'idle') return;
+    const next: ActiveTimerState = { ...current, ...patch };
+    set({ timer: next });
+    await db.activeTimer.put(next);
+  },
+
+  start: async () => {
+    const current = get().timer;
+    if (current.status === 'running') return;
+    const next: ActiveTimerState = {
+      ...current,
+      status: 'running',
+      startedAtMs: Date.now(),
+      accumulatedMs: current.status === 'idle' ? 0 : current.accumulatedMs,
+      sessionToken: current.sessionToken ?? createId('sess-tok'),
+    };
+    set({ timer: next, completionTriggeredToken: null });
+    await db.activeTimer.put(next);
+  },
+
+  pause: async () => {
+    const current = get().timer;
+    if (current.status !== 'running') return;
+    const elapsed = computeElapsedMs(current);
+    const next: ActiveTimerState = {
+      ...current,
+      status: 'paused',
+      startedAtMs: null,
+      accumulatedMs: elapsed,
+    };
+    set({ timer: next });
+    await db.activeTimer.put(next);
+  },
+
+  resume: async () => {
+    const current = get().timer;
+    if (current.status !== 'paused') return;
+    const next: ActiveTimerState = {
+      ...current,
+      status: 'running',
+      startedAtMs: Date.now(),
+    };
+    set({ timer: next });
+    await db.activeTimer.put(next);
+  },
+
+  reset: async () => {
+    const current = get().timer;
+    const next: ActiveTimerState = {
+      ...current,
+      status: 'idle',
+      startedAtMs: null,
+      accumulatedMs: 0,
+      sessionToken: null,
+    };
+    set({ timer: next, completionTriggeredToken: null });
+    await db.activeTimer.put(next);
+  },
+
+  stopAndSave: async (overrideNotes) => {
+    const current = get().timer;
+    if (current.status === 'idle' && current.accumulatedMs === 0) return null;
+
+    const nowMs = Date.now();
+    const totalMs = computeElapsedMs(current, nowMs);
+    const durationMinutes = Math.max(1, Math.round(totalMs / 60_000));
+    const token = current.sessionToken;
+
+    // Reset timer state first so duplicate calls cannot double-save
+    const resetTimer: ActiveTimerState = {
+      ...current,
+      status: 'idle',
+      startedAtMs: null,
+      accumulatedMs: 0,
+      sessionToken: null,
+    };
+    set({ timer: resetTimer, completionTriggeredToken: null });
+    await db.activeTimer.put(resetTimer);
+
+    // Do not log breaks as academic study sessions
+    if (current.mode === 'short_break' || current.mode === 'long_break') {
+      return null;
+    }
+
+    if (totalMs < 15_000) {
+      // Ignore accidental < 15 second taps
+      return null;
+    }
+
+    if (token && savedTokens.has(token)) {
+      return null;
+    }
+    if (token) savedTokens.add(token);
+
+    const settings = await db.settings.get('default');
+    const today = getTodayInTimezone(settings?.timezone ?? 'Asia/Kolkata');
+    const linkedTask = current.taskId ? await db.tasks.get(current.taskId) : undefined;
+    const category: StudyCategory = linkedTask?.category ?? current.category;
+
+    const session: StudySession = {
+      id: createId('sess'),
+      date: today,
+      category,
+      durationMinutes,
+      startedAt: new Date(nowMs - totalMs).toISOString(),
+      endedAt: new Date(nowMs).toISOString(),
+      mode: current.mode,
+      taskId: current.taskId,
+      taskTitle: linkedTask?.title ?? null,
+      notes: overrideNotes ?? current.notes,
+      isManual: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    await db.transaction('rw', [db.studySessions, db.tasks], async () => {
+      await db.studySessions.put(session);
+      if (linkedTask) {
+        await db.tasks.update(linkedTask.id, {
+          actualMinutes: (linkedTask.actualMinutes || 0) + durationMinutes,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    });
+
+    return session;
+  },
+
+  checkTargetCompletion: async () => {
+    const { timer, completionTriggeredToken } = get();
+    if (timer.status !== 'running' || timer.targetMs === null) return null;
+    const elapsed = computeElapsedMs(timer);
+    if (elapsed < timer.targetMs) return null;
+    if (timer.sessionToken && completionTriggeredToken === timer.sessionToken) return null;
+
+    set({ completionTriggeredToken: timer.sessionToken });
+    const settings = await db.settings.get('default');
+    if (settings?.timerPreferences.soundEnabled) {
+      playCompletionTone();
+    }
+    if (settings?.timerPreferences.notificationsEnabled) {
+      triggerBrowserNotification(
+        'DevSprint Timer Complete',
+        timer.mode === 'short_break' || timer.mode === 'long_break'
+          ? 'Break finished! Ready to jump back in.'
+          : `${Math.round(timer.targetMs / 60_000)}m ${timer.category} focus session completed.`
+      );
+    }
+
+    return get().stopAndSave();
+  },
+}));
