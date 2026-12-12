@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test';
+
+const VIEWPORTS = [
+  { name: 'mobile-320', width: 320, height: 640 },
+  { name: 'mobile-375', width: 375, height: 667 },
+  { name: 'mobile-390', width: 390, height: 844 },
+  { name: 'mobile-430', width: 430, height: 932 },
+  { name: 'tablet-768', width: 768, height: 1024 },
+  { name: 'laptop-1024', width: 1024, height: 768 },
+  { name: 'desktop-1440', width: 1440, height: 900 },
+  { name: 'desktop-1920', width: 1920, height: 1080 },
+];
+
+test.describe('DevSprint End-to-End & Responsive Verification', () => {
+  test('loads dashboard, persists custom task across reload, and works across routes', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.goto('/');
+    await expect(page.getByText('Ritik Raj Mehta')).toBeVisible();
+
+    // Navigate to Daily Planner and create a custom task
+    await page.goto('/today?date=2026-12-14');
+    await expect(page.getByText('Daily Planner & Timetable')).toBeVisible();
+    await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add Task' }).click();
+    await page.getByPlaceholder('e.g. Solve 2 LeetCode Graph problems').fill('E2E Test Persistence Task');
+    await page.getByRole('button', { name: 'Create Task' }).click();
+    await expect(page.getByText('E2E Test Persistence Task')).toBeVisible();
+
+    // Reload page and confirm IndexedDB persistence
+    await page.reload();
+    await expect(page.getByText('E2E Test Persistence Task')).toBeVisible();
+
+    // Check Roadmap 112-day & Gantt view
+    await page.goto('/roadmap');
+    await expect(page.getByText('All 112 days')).toBeVisible();
+    await page.getByRole('button', { name: 'Gantt View' }).click();
+    await expect(page.getByText('16-Week Gantt Roadmap')).toBeVisible();
+
+    // Check DSA Tracker
+    await page.goto('/dsa');
+    await expect(page.getByText('Striver A2Z DSA Tracker')).toBeVisible();
+    await expect(page.getByText('Topic-wise Target Progress (17 Topics)')).toBeVisible();
+
+    // Check Study Timer
+    await page.goto('/timer');
+    await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
+
+    // Check Settings theme toggle
+    await page.goto('/settings');
+    await page.getByRole('button', { name: 'Light' }).click();
+    await expect(page.locator('html')).toHaveClass(/light/);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+
+    // Verify nested route reload & PWA manifest availability
+    await page.goto('/roadmap');
+    await page.reload();
+    await expect(page.getByText('16-Week Preparation Roadmap')).toBeVisible();
+    const manifestRes = await page.request.get('/manifest.webmanifest');
+    expect(manifestRes.ok()).toBe(true);
+
+    // Log a DSA problem & verify persistence
+    await page.goto('/dsa');
+    await page.getByRole('button', { name: 'Add Problem' }).click();
+    await page.getByPlaceholder("e.g. Kadane's Algorithm / Max Subarray").fill('E2E Two Sum');
+    await page.getByRole('button', { name: 'Save Problem' }).click();
+    await expect(page.getByText('E2E Two Sum')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('E2E Two Sum')).toBeVisible();
+
+    // Verify service worker registers and works offline after initial load
+    await page.goto('/');
+    await page.waitForTimeout(1000);
+    await page.context().setOffline(true);
+    await page.goto('/notes');
+    await expect(page.getByText('Personal Markdown Notes')).toBeVisible();
+    await page.context().setOffline(false);
+
+    expect(consoleErrors).toEqual([]);
+  });
+
+  for (const vp of VIEWPORTS) {
+    test(`zero horizontal overflow at ${vp.name} (${vp.width}x${vp.height})`, async ({ page }) => {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+      await expect(page.getByText('Ritik Raj Mehta')).toBeVisible();
+
+      const overflow = await page.evaluate(() => {
+        return document.documentElement.scrollWidth > window.innerWidth + 1;
+      });
+      expect(overflow).toBe(false);
+
+      if (vp.width < 1024) {
+        await expect(page.getByLabel('Mobile bottom navigation')).toBeVisible();
+      }
+    });
+  }
+});

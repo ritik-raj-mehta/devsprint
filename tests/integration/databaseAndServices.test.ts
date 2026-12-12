@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '@/database/db';
+import { ensureDatabaseSeeded } from '@/database/seed';
+import { taskRepository } from '@/repositories';
+import { backupService } from '@/services/backupService';
+import { revisionService } from '@/services/revisionService';
+import { settingsService } from '@/services/settingsService';
+import { computeElapsedMs, useTimerStore } from '@/stores/timerStore';
+
+describe('IndexedDB Persistence, Seeding & Services', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+    await ensureDatabaseSeeded();
+  });
+
+  it('seeds idempotently without overwriting existing completed task progress', async () => {
+    const firstTask = await db.tasks.get('rm-day-001-dsa');
+    expect(firstTask).toBeDefined();
+
+    await taskRepository.setTaskStatus('rm-day-001-dsa', 'completed');
+    await ensureDatabaseSeeded();
+
+    const afterReseed = await db.tasks.get('rm-day-001-dsa');
+    expect(afterReseed?.status).toBe('completed');
+    expect(await db.roadmapDays.count()).toBe(112);
+  });
+
+  it('shifts roadmap dates when preparation startDate changes while preserving completed tasks', async () => {
+    await taskRepository.setTaskStatus('rm-day-001-dsa', 'completed');
+    await settingsService.updateSettings({ startDate: '2026-12-21' });
+
+    const day1 = await db.roadmapDays.get('day-001');
+    const task1 = await db.tasks.get('rm-day-001-dsa');
+    expect(day1?.date).toBe('2026-12-21');
+    expect(task1?.scheduledDate).toBe('2026-12-21');
+    expect(task1?.status).toBe('completed');
+  });
+
+  it('schedules spaced repetition without duplicates and advances intervals on revision', async () => {
+    const first = await revisionService.scheduleForEntity({
+      entityType: 'dsa',
+      entityId: 'dsa-kadane',
+      title: "Kadane's Algorithm",
+      category: 'DSA · Arrays',
+    });
+    expect(first.created).toBe(true);
+    expect(first.entry.intervalDays).toBe(1);
+
+    const dup = await revisionService.scheduleForEntity({
+      entityType: 'dsa',
+      entityId: 'dsa-kadane',
+      title: "Kadane's Algorithm",
+      category: 'DSA · Arrays',
+    });
+    expect(dup.created).toBe(false);
+
+    const revised = await revisionService.markAsRevised(first.entry.id, 4, 'Clean O(N)');
+    expect(revised?.stepIndex).toBe(1);
+    expect(revised?.intervalDays).toBe(3);
+    expect(revised?.history).toHaveLength(1);
+  });
+
+  it('computes study timer elapsed ms via timestamps and records session once', async () => {
+    const store = useTimerStore.getState();
+    await store.hydrate();
+    await store.configure({ mode: 'stopwatch', targetMs: null, category: 'DSA' });
+    await store.start();
+
+    const runningState = useTimerStore.getState().timer;
+    expect(runningState.status).toBe('running');
+    const simulatedFutureMs = (runningState.startedAtMs ?? Date.now()) + 120_000;
+    expect(computeElapsedMs(runningState, simulatedFutureMs)).toBeGreaterThanOrEqual(120_000);
+
+    // Force accumulated >= 60s so stopAndSave records a session
+    await db.activeTimer.update('active', { accumulatedMs: 120_000 });
+    await useTimerStore.getState().hydrate();
+    const saved = await useTimerStore.getState().stopAndSave('Test focus');
+    expect(saved).not.toBeNull();
+    expect(saved?.durationMinutes).toBeGreaterThanOrEqual(2);
+
+    // Calling stopAndSave again should not duplicate
+    const second = await useTimerStore.getState().stopAndSave();
+    expect(second).toBeNull();
+  });
+
+  it('validates, exports, and restores JSON backup cleanly', async () => {
+    await taskRepository.setTaskStatus('rm-day-002-dsa', 'completed');
+    const payload = await backupService.createBackupPayload();
+    const json = JSON.stringify(payload);
+
+    const preview = backupService.validateAndPreview(json);
+    expect(preview.valid).toBe(true);
+    expect(preview.counts?.completedTasks).toBeGreaterThanOrEqual(1);
+
+    await backupService.resetAllData();
+    const resetTask = await db.tasks.get('rm-day-002-dsa');
+    expect(resetTask?.status).toBe('pending');
+
+    await backupService.importBackup(payload, 'replace');
+    const restoredTask = await db.tasks.get('rm-day-002-dsa');
+    expect(restoredTask?.status).toBe('completed');
+  });
+});
