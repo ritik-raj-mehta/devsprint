@@ -10,6 +10,7 @@ import {
   FolderGit2,
   Home,
   Layers,
+  ListChecks,
   Map,
   MessageSquareCode,
   RefreshCw,
@@ -28,6 +29,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: Home, section: 'core' },
   { to: '/today', label: 'Daily Planner', icon: CheckSquare, section: 'core' },
+  { to: '/habits', label: 'Daily Habits', icon: ListChecks, section: 'core' },
   { to: '/roadmap', label: '16-Week Roadmap', icon: Map, section: 'core' },
   { to: '/timer', label: 'Study Timer', icon: Timer, section: 'core' },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, section: 'core' },

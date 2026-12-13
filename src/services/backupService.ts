@@ -28,6 +28,8 @@ const backupSchema = z.object({
     mockInterviews: z.array(z.any()),
     readinessChecklist: z.array(z.any()),
     jobApplications: z.array(z.any()),
+    habits: z.array(z.any()).optional().default([]),
+    habitLogs: z.array(z.any()).optional().default([]),
   }),
 });
 
@@ -72,6 +74,8 @@ export const backupService = {
       mockInterviews,
       readinessChecklist,
       jobApplications,
+      habits,
+      habitLogs,
     ] = await Promise.all([
       db.settings.toArray(),
       db.roadmapDays.toArray(),
@@ -91,6 +95,8 @@ export const backupService = {
       db.mockInterviews.toArray(),
       db.readinessChecklist.toArray(),
       db.jobApplications.toArray(),
+      db.habits.toArray(),
+      db.habitLogs.toArray(),
     ]);
 
     return {
@@ -116,6 +122,8 @@ export const backupService = {
         mockInterviews,
         readinessChecklist,
         jobApplications,
+        habits,
+        habitLogs,
       },
     };
   },
@@ -192,6 +200,8 @@ export const backupService = {
       db.mockInterviews,
       db.readinessChecklist,
       db.jobApplications,
+      db.habits,
+      db.habitLogs,
     ];
 
     await withMutationTrackingSuppressed(async () => {
@@ -218,6 +228,8 @@ export const backupService = {
         if (d.mockInterviews.length) await db.mockInterviews.bulkPut(d.mockInterviews);
         if (d.readinessChecklist.length) await db.readinessChecklist.bulkPut(d.readinessChecklist);
         if (d.jobApplications.length) await db.jobApplications.bulkPut(d.jobApplications);
+        if (d.habits?.length) await db.habits.bulkPut(d.habits);
+        if (d.habitLogs?.length) await db.habitLogs.bulkPut(d.habitLogs);
       });
     });
 
@@ -245,6 +257,8 @@ export const backupService = {
       db.mockInterviews,
       db.readinessChecklist,
       db.jobApplications,
+      db.habits,
+      db.habitLogs,
     ];
     await withMutationTrackingSuppressed(async () => {
       await db.transaction('rw', allTables, async () => {

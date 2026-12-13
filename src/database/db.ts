@@ -4,10 +4,13 @@ import {
   DEFAULT_WEEKDAY_SCHEDULE,
   DEFAULT_WEEKEND_SCHEDULE,
 } from '@/constants';
+import { SEED_HABITS } from '@/data/habits/habitsSeed';
 import type {
   ActiveTimerState,
   DsaProblem,
   DsaTopic,
+  HabitLog,
+  HabitRecord,
   InterviewQuestion,
   JobApplication,
   LearningResource,
@@ -46,6 +49,8 @@ export class DevSprintDB extends Dexie {
   mockInterviews!: Table<MockInterview, string>;
   readinessChecklist!: Table<ReadinessItem, string>;
   jobApplications!: Table<JobApplication, string>;
+  habits!: Table<HabitRecord, string>;
+  habitLogs!: Table<HabitLog, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -115,6 +120,20 @@ export class DevSprintDB extends Dexie {
           });
         }
       });
+
+    this.version(4)
+      .stores({
+        ...schema,
+        habits: 'id, category, archived, frequency, startDate',
+        habitLogs: 'id, habitId, date, completed',
+      })
+      .upgrade(async (tx) => {
+        const habitsTable = tx.table<HabitRecord, string>('habits');
+        const count = await habitsTable.count();
+        if (count === 0) {
+          await habitsTable.bulkPut(SEED_HABITS);
+        }
+      });
   }
 }
 
@@ -160,6 +179,8 @@ function attachSyncMutationHooks(database: DevSprintDB): void {
     database.mockInterviews,
     database.readinessChecklist,
     database.jobApplications,
+    database.habits,
+    database.habitLogs,
   ];
 
   const notifyAfterTx = (trans: { on: (event: string, fn: () => void) => void }) => {

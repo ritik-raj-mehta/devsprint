@@ -52,6 +52,16 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.getByRole('button', { name: 'Gantt View' }).click();
     await expect(page.getByText('16-Week Gantt Roadmap')).toBeVisible();
 
+    // Check Daily Habits module (create habit, complete, weekly grid & stats)
+    await page.goto('/habits');
+    await expect(page.getByText('Daily Habits & Routine Progression')).toBeVisible();
+    await page.getByRole('button', { name: 'New Habit' }).click();
+    await page.getByPlaceholder('e.g. Read 10 pages / Morning Mobility').fill('E2E Morning Mobility');
+    await page.getByRole('button', { name: 'Save Habit' }).click();
+    await expect(page.getByText('E2E Morning Mobility')).toBeVisible();
+    await page.getByRole('button', { name: '7-Day Weekly Grid' }).click();
+    await expect(page.getByText('7-Day Habit Completion Grid')).toBeVisible();
+
     // Check DSA Tracker
     await page.goto('/dsa');
     await expect(page.getByText('Striver A2Z DSA Tracker')).toBeVisible();

@@ -2,6 +2,8 @@ import { db } from '@/database/db';
 import type {
   ActiveTimerState,
   DsaProblem,
+  HabitLog,
+  HabitRecord,
   InterviewQuestion,
   JobApplication,
   LearningResource,
@@ -228,4 +230,41 @@ export const jobRepository = {
   save: (job: JobApplication) =>
     db.jobApplications.put({ ...job, updatedAt: new Date().toISOString() }),
   delete: (id: string) => db.jobApplications.delete(id),
+};
+
+export const habitRepository = {
+  getHabits: () => db.habits.toArray(),
+  getLogs: () => db.habitLogs.toArray(),
+  saveHabit: (habit: HabitRecord) =>
+    db.habits.put({ ...habit, updatedAt: new Date().toISOString() }),
+  async deleteHabit(id: string): Promise<void> {
+    await db.transaction('rw', [db.habits, db.habitLogs], async () => {
+      await db.habits.delete(id);
+      await db.habitLogs.where('habitId').equals(id).delete();
+    });
+  },
+  async upsertLog(params: {
+    habit: HabitRecord;
+    date: string;
+    count: number;
+    completedStepIds?: string[];
+    notes?: string;
+  }): Promise<HabitLog> {
+    const id = `${params.habit.id}::${params.date}`;
+    const existing = await db.habitLogs.get(id);
+    const clampedCount = Math.max(0, params.count);
+    const log: HabitLog = {
+      id,
+      habitId: params.habit.id,
+      date: params.date,
+      count: clampedCount,
+      target: params.habit.targetPerDay,
+      completed: clampedCount >= params.habit.targetPerDay,
+      completedStepIds: params.completedStepIds ?? existing?.completedStepIds ?? [],
+      notes: params.notes ?? existing?.notes ?? '',
+      updatedAt: new Date().toISOString(),
+    };
+    await db.habitLogs.put(log);
+    return log;
+  },
 };

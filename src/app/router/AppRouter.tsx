@@ -49,6 +49,9 @@ const JobsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const HabitsPage = lazy(() =>
+  import('@/features/habits/HabitsPage').then((m) => ({ default: m.HabitsPage }))
+);
 
 function RouteLoader() {
   return (
@@ -72,6 +75,14 @@ export function AppRouter() {
             element={
               <Suspense fallback={<RouteLoader />}>
                 <DailyPlannerPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="habits"
+            element={
+              <Suspense fallback={<RouteLoader />}>
+                <HabitsPage />
               </Suspense>
             }
           />

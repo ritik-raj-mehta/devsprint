@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS } from '@/constants';
 import { SEED_SYLLABUS_TOPICS } from '@/data/development/syllabusData';
 import { SEED_DSA_TOPICS } from '@/data/dsa/dsaTopics';
+import { SEED_HABITS } from '@/data/habits/habitsSeed';
 import { SEED_PROJECT_TASKS, SEED_PROJECTS } from '@/data/projects/projectsData';
 import {
   SEED_MACHINE_CODING,
@@ -33,12 +34,18 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         db.machineCoding,
         db.readinessChecklist,
         db.activeTimer,
+        db.habits,
       ],
       async () => {
         let settings = await db.settings.get('default');
+        const isFreshInstall = !settings;
         if (!settings) {
           settings = { ...DEFAULT_SETTINGS };
           await db.settings.put(settings);
+        }
+
+        if (isFreshInstall && (await db.habits.count()) === 0) {
+          await db.habits.bulkPut(SEED_HABITS);
         }
 
         // Roadmap days (add only missing IDs)

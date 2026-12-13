@@ -11,7 +11,7 @@ import type {
 export const APP_NAME = 'DevSprint';
 export const APP_SUBTITLE = 'My Developer Journey';
 export const DB_NAME = 'devsprint-db';
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 export const BACKUP_SCHEMA_VERSION = 1;
 
 export const DEFAULT_WEEKDAY_SCHEDULE: ScheduleSlotTemplate[] = [
@@ -294,4 +294,22 @@ export const JOB_STRATEGY = [
   { month: 'Month 2', target: '5–10 tailored applications per week (Cook Track deployed)' },
   { month: 'Month 3', target: '15–20 applications per week (TaskForge MVP live)' },
   { month: 'Month 4', target: '25–35 applications per week + referrals & interviews' },
+];
+
+export const HABIT_CATEGORIES = [
+  'Morning Routine',
+  'Health & Fitness',
+  'Coding & DSA',
+  'Learning',
+  'Mindfulness',
+  'Personal',
+];
+
+export const HABIT_COLOR_PRESETS = [
+  { label: 'Indigo', hex: '#6366F1' },
+  { label: 'Emerald', hex: '#10B981' },
+  { label: 'Amber', hex: '#F59E0B' },
+  { label: 'Sky', hex: '#0EA5E9' },
+  { label: 'Rose', hex: '#F43F5E' },
+  { label: 'Violet', hex: '#8B5CF6' },
 ];

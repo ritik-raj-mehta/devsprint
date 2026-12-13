@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, onUserDataMutated } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
-import { taskRepository } from '@/repositories';
+import {
+  habitRepository,
+  taskRepository,
+} from '@/repositories';
+import { createId } from '@/utils/cn';
+import { calculateHabitStats } from '@/utils/habits';
 import { backupService } from '@/services/backupService';
 import { decryptPayloadText, encryptPayloadText } from '@/services/gistSyncService';
 import { revisionService } from '@/services/revisionService';
@@ -162,5 +167,44 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect(mutationCount).toBeGreaterThanOrEqual(1);
 
     unsub();
+  });
+
+  it('tracks daily habit multi-counts, streaks, and deletion without losing consistency', async () => {
+    const now = new Date().toISOString();
+    const habit = {
+      id: createId('habit'),
+      title: 'Evening Walk',
+      description: '',
+      category: 'Health & Fitness',
+      color: '#10B981',
+      icon: 'heart' as const,
+      frequency: 'daily' as const,
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      targetPerDay: 2,
+      reminderTime: '',
+      startDate: '2026-12-10',
+      subSteps: [],
+      archived: false,
+      isSeeded: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await habitRepository.saveHabit(habit);
+
+    await habitRepository.upsertLog({ habit, date: '2026-12-12', count: 2 });
+    const partial = await habitRepository.upsertLog({ habit, date: '2026-12-13', count: 1 });
+    expect(partial.completed).toBe(false);
+
+    const completed = await habitRepository.upsertLog({ habit, date: '2026-12-13', count: 2 });
+    expect(completed.completed).toBe(true);
+
+    const allLogs = await db.habitLogs.where('habitId').equals(habit.id).toArray();
+    const stats = calculateHabitStats(habit, allLogs, '2026-12-13');
+    expect(stats.currentStreak).toBe(2);
+    expect(stats.totalCompletions).toBe(2);
+
+    await habitRepository.deleteHabit(habit.id);
+    expect(await db.habits.get(habit.id)).toBeUndefined();
+    expect(await db.habitLogs.where('habitId').equals(habit.id).count()).toBe(0);
   });
 });

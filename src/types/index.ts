@@ -409,6 +409,57 @@ export interface JobApplication {
   updatedAt: string;
 }
 
+export type HabitFrequencyType = 'daily' | 'weekdays';
+
+export type HabitIconName =
+  | 'dumbbell'
+  | 'code'
+  | 'droplets'
+  | 'book'
+  | 'sun'
+  | 'moon'
+  | 'flame'
+  | 'heart'
+  | 'check'
+  | 'coffee';
+
+export interface HabitSubStep {
+  id: string;
+  title: string;
+  durationSeconds: number;
+}
+
+export interface HabitRecord {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  color: string; // hex
+  icon: HabitIconName;
+  frequency: HabitFrequencyType;
+  daysOfWeek: number[]; // 0=Sun..6=Sat
+  targetPerDay: number; // >= 1
+  reminderTime: string; // HH:mm or ''
+  startDate: string; // YYYY-MM-DD
+  subSteps: HabitSubStep[];
+  archived: boolean;
+  isSeeded: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HabitLog {
+  id: string; // `${habitId}::${date}`
+  habitId: string;
+  date: string; // YYYY-MM-DD
+  count: number;
+  target: number;
+  completed: boolean;
+  completedStepIds: string[];
+  notes: string;
+  updatedAt: string;
+}
+
 export interface BackupPayload {
   app: 'DevSprint';
   schemaVersion: number;
@@ -432,5 +483,7 @@ export interface BackupPayload {
     mockInterviews: MockInterview[];
     readinessChecklist: ReadinessItem[];
     jobApplications: JobApplication[];
+    habits?: HabitRecord[];
+    habitLogs?: HabitLog[];
   };
 }

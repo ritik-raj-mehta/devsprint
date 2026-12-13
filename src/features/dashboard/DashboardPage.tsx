@@ -32,6 +32,8 @@ import {
 import { CATEGORY_COLORS, MONTH_DEFINITIONS, STUDY_CATEGORIES } from '@/constants';
 import {
   useDsaProblems,
+  useHabitLogs,
+  useHabits,
   useJobApplications,
   useMockInterviews,
   useProjects,
@@ -46,6 +48,7 @@ import {
 import { taskRepository } from '@/repositories';
 import { useAppStore } from '@/stores/appStore';
 import { formatDateDisplay, formatMinutesToHours, getTodayInTimezone } from '@/utils/date';
+import { isHabitScheduledOnDate } from '@/utils/habits';
 import {
   calculateProjectsProgress,
   calculateRoadmapCompletion,
@@ -84,6 +87,8 @@ export function DashboardPage() {
   const revisions = useRevisions();
   const mockInterviews = useMockInterviews();
   const jobs = useJobApplications();
+  const habits = useHabits();
+  const habitLogs = useHabitLogs();
   const { addToast } = useAppStore();
 
   const today = getTodayInTimezone(settings.timezone);
@@ -347,6 +352,39 @@ export function DashboardPage() {
           icon={<Briefcase className="h-4 w-4" />}
         />
       </div>
+
+      {/* Today's Daily Habits Quick Strip */}
+      {(() => {
+        const todayHabits = habits.filter((h) => isHabitScheduledOnDate(h, today));
+        if (todayHabits.length === 0) return null;
+        const doneHabits = todayHabits.filter((h) =>
+          habitLogs.some((l) => l.habitId === h.id && l.date === today && l.completed)
+        ).length;
+        const pct = Math.round((doneHabits / todayHabits.length) * 100);
+        return (
+          <Card className="p-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1 flex-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-text-primary">
+                    Today&apos;s Daily Habits ({doneHabits} / {todayHabits.length} completed)
+                  </span>
+                  <span className="text-text-muted tabular-nums">{pct}%</span>
+                </div>
+                <ProgressBar
+                  value={pct}
+                  colorClass={pct === 100 ? 'bg-emerald-500' : 'bg-accent'}
+                />
+              </div>
+              <Link to="/habits" className="shrink-0">
+                <Button size="sm" variant="outline">
+                  Open Habits Tracker
+                </Button>
+              </Link>
+            </div>
+          </Card>
+        );
+      })()}
 
       {/* Today's Pending Tasks + Overdue + Upcoming Revisions */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

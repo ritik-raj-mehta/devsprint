@@ -70,3 +70,11 @@ export function useReadinessChecklist() {
 export function useInterviewQuestions() {
   return useLiveQuery(() => db.interviewQuestions.toArray(), []) ?? [];
 }
+
+export function useHabits() {
+  return useLiveQuery(() => db.habits.toArray(), []) ?? [];
+}
+
+export function useHabitLogs() {
+  return useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+}
