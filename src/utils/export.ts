@@ -188,8 +188,8 @@ export function tasksToIcsEvents(tasks: StudyTask[], settings?: UserSettings): I
         ? studySlots.find((s) => s.category === 'DSA')
         : studySlots.find((s) => s.category !== 'DSA');
 
-    const startTime = matchedSlot?.startTime ?? (t.category === 'DSA' ? (weekend ? '07:45' : '21:00') : (weekend ? '11:00' : '22:30'));
-    const endTime = matchedSlot?.endTime ?? (t.category === 'DSA' ? (weekend ? '09:15' : '22:30') : (weekend ? '13:00' : '00:00'));
+    const startTime = matchedSlot?.startTime ?? (t.category === 'DSA' ? (weekend ? '11:00' : '21:00') : (weekend ? '14:30' : '22:30'));
+    const endTime = matchedSlot?.endTime ?? (t.category === 'DSA' ? (weekend ? '12:30' : '22:30') : (weekend ? '16:30' : '00:00'));
     const crossesMidnight = endTime <= startTime;
 
     return {

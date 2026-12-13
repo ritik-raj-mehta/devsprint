@@ -98,6 +98,23 @@ export class DevSprintDB extends Dexie {
           });
         }
       });
+
+    this.version(3)
+      .stores(schema)
+      .upgrade(async (tx) => {
+        const settingsTable = tx.table<UserSettings, string>('settings');
+        const current = await settingsTable.get('default');
+        if (!current) return;
+
+        // Upgrade legacy weekend schedules (6:00 AM or 7:30 AM) to 10:00 AM wake-up + Sat 6:30 PM gym
+        const weekendWake = current.weekendSchedule?.[0]?.startTime;
+        if (weekendWake === '06:00' || weekendWake === '07:30') {
+          await settingsTable.update('default', {
+            weekendSchedule: DEFAULT_WEEKEND_SCHEDULE,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      });
   }
 }
 

@@ -11,7 +11,7 @@ import type {
 export const APP_NAME = 'DevSprint';
 export const APP_SUBTITLE = 'My Developer Journey';
 export const DB_NAME = 'devsprint-db';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 export const BACKUP_SCHEMA_VERSION = 1;
 
 export const DEFAULT_WEEKDAY_SCHEDULE: ScheduleSlotTemplate[] = [
@@ -58,43 +58,35 @@ export const DEFAULT_WEEKDAY_SCHEDULE: ScheduleSlotTemplate[] = [
 ];
 
 export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
-  { id: 'we-wake', startTime: '07:30', endTime: '07:45', title: 'Wake up', type: 'routine', durationMinutes: 15 },
+  { id: 'we-wake', startTime: '10:00', endTime: '10:15', title: 'Wake up & freshen up', type: 'routine', durationMinutes: 15 },
+  { id: 'we-breakfast', startTime: '10:15', endTime: '11:00', title: 'Breakfast & get ready', type: 'routine', durationMinutes: 45 },
   {
     id: 'we-dsa',
-    startTime: '07:45',
-    endTime: '09:15',
+    startTime: '11:00',
+    endTime: '12:30',
     title: 'DSA Practice',
     type: 'study',
     category: 'DSA',
     durationMinutes: 90,
   },
   {
-    id: 'we-gym',
-    startTime: '09:15',
-    endTime: '10:15',
-    title: 'Gym (if scheduled)',
+    id: 'we-rest',
+    startTime: '12:30',
+    endTime: '14:30',
+    title: 'Lunch, rest and personal time',
     type: 'routine',
-    durationMinutes: 60,
-    optional: true,
+    durationMinutes: 120,
   },
-  { id: 'we-breakfast', startTime: '10:15', endTime: '11:00', title: 'Breakfast & get ready', type: 'routine', durationMinutes: 45 },
   {
     id: 'we-dev',
-    startTime: '11:00',
-    endTime: '13:00',
+    startTime: '14:30',
+    endTime: '16:30',
     title: 'Development and Projects',
     type: 'study',
     category: 'Development',
     durationMinutes: 120,
   },
-  {
-    id: 'we-rest',
-    startTime: '13:00',
-    endTime: '17:00',
-    title: 'Lunch, rest and personal time',
-    type: 'routine',
-    durationMinutes: 240,
-  },
+  { id: 'we-break', startTime: '16:30', endTime: '17:00', title: 'Short break / tea', type: 'routine', durationMinutes: 30 },
   {
     id: 'we-proj',
     startTime: '17:00',
@@ -105,20 +97,29 @@ export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
     durationMinutes: 90,
   },
   {
-    id: 'we-personal',
+    id: 'we-gym',
     startTime: '18:30',
-    endTime: '00:30',
-    title: 'Personal time & wind-down',
+    endTime: '19:30',
+    title: 'Gym (Saturday evening)',
     type: 'routine',
-    durationMinutes: 360,
+    durationMinutes: 60,
+    optional: true,
+  },
+  {
+    id: 'we-personal',
+    startTime: '19:30',
+    endTime: '00:30',
+    title: 'Dinner, personal time & wind-down',
+    type: 'routine',
+    durationMinutes: 300,
   },
   {
     id: 'we-sleep',
     startTime: '00:30',
-    endTime: '07:30',
+    endTime: '10:00',
     title: 'Sleep',
     type: 'routine',
-    durationMinutes: 420,
+    durationMinutes: 570,
   },
 ];
 

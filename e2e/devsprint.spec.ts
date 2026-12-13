@@ -24,11 +24,16 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.goto('/');
     await expect(page.getByText('Ritik Raj Mehta')).toBeVisible({ timeout: 15000 });
 
-    // Navigate to Daily Planner and verify 7:30 AM wake-up timetable & custom task persistence
+    // Navigate to Daily Planner (Monday weekday 7:30 AM + Saturday 10:00 AM & 6:30 PM Gym)
     await page.goto('/today?date=2026-12-14');
     await expect(page.getByText('Daily Planner & Timetable')).toBeVisible();
     await expect(page.getByText('7:30 AM – 7:45 AM')).toBeVisible();
     await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
+
+    await page.goto('/today?date=2026-12-19');
+    await expect(page.getByText('10:00 AM – 10:15 AM')).toBeVisible();
+    await expect(page.getByText('6:30 PM – 7:30 PM')).toBeVisible();
+    await page.goto('/today?date=2026-12-14');
 
     await page.getByRole('button', { name: 'Add Task' }).click();
     await page.getByPlaceholder('e.g. Solve 2 LeetCode Graph problems').fill('E2E Test Persistence Task');

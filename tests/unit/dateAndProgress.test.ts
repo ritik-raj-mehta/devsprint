@@ -64,9 +64,12 @@ describe('Date utilities & Preparation timeline', () => {
     expect(calculateTotalPlannedHours(DEFAULT_SETTINGS)).toBe(400);
   });
 
-  it('configures 7:30 AM wake-up daily schedules while keeping 180m weekday and 300m weekend study', () => {
+  it('configures 7:30 AM weekday and 10:00 AM weekend schedules with Sat evening gym while keeping 180m/300m study', () => {
     expect(DEFAULT_WEEKDAY_SCHEDULE[0].startTime).toBe('07:30');
-    expect(DEFAULT_WEEKEND_SCHEDULE[0].startTime).toBe('07:30');
+    expect(DEFAULT_WEEKEND_SCHEDULE[0].startTime).toBe('10:00');
+    const satGym = DEFAULT_WEEKEND_SCHEDULE.find((s) => s.id === 'we-gym');
+    expect(satGym?.startTime).toBe('18:30');
+    expect(satGym?.endTime).toBe('19:30');
 
     const weekdayStudyMins = DEFAULT_WEEKDAY_SCHEDULE.filter((s) => s.type === 'study').reduce(
       (sum, s) => sum + s.durationMinutes,

@@ -549,7 +549,7 @@ export function SettingsPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-semibold text-text-primary">
-                    Daily Timetable (7:30 AM Wake-up Default)
+                    Daily Timetable (Weekdays 7:30 AM · Weekends 10:00 AM)
                   </p>
                   <div className="flex gap-1">
                     <Button
@@ -586,13 +586,13 @@ export function SettingsPage() {
                       },
                     });
                     addToast({
-                      title: 'Reset draft timetable to 7:30 AM schedule',
-                      description: 'Click Save Configuration to apply.',
+                      title: 'Reset draft timetable to defaults',
+                      description: 'Weekdays 7:30 AM, Weekends 10:00 AM. Click Save Configuration to apply.',
                     });
                   }}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reset 7:30 AM Default</span>
+                  <span>Reset Default Timetable</span>
                 </Button>
               </div>
 
