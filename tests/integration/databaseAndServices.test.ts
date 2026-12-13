@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { db } from '@/database/db';
+import { db, onUserDataMutated } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
 import { taskRepository } from '@/repositories';
 import { backupService } from '@/services/backupService';
@@ -143,5 +143,24 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
       configurable: true,
       value: origNotification,
     });
+  });
+
+  it('triggers mutation listener on user edits but suppresses during seed and backup import', async () => {
+    let mutationCount = 0;
+    const unsub = onUserDataMutated(() => {
+      mutationCount += 1;
+    });
+
+    // Seeding and backup import must not trigger auto-push mutations
+    await ensureDatabaseSeeded();
+    const payload = await backupService.createBackupPayload();
+    await backupService.importBackup(payload, 'merge');
+    expect(mutationCount).toBe(0);
+
+    // Real user edit must trigger mutation listener once committed
+    await taskRepository.setTaskStatus('rm-day-003-dsa', 'completed');
+    expect(mutationCount).toBeGreaterThanOrEqual(1);
+
+    unsub();
   });
 });

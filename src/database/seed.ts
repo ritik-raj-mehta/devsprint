@@ -8,7 +8,7 @@ import {
   SEED_RESOURCES,
 } from '@/data/resources/resourcesData';
 import { generateRoadmapSeed } from '@/data/roadmap/roadmapGenerator';
-import { db } from './db';
+import { db, withMutationTrackingSuppressed } from './db';
 
 let seedPromise: Promise<void> | null = null;
 
@@ -18,7 +18,7 @@ let seedPromise: Promise<void> | null = null;
 export async function ensureDatabaseSeeded(): Promise<void> {
   if (seedPromise) return seedPromise;
 
-  seedPromise = (async () => {
+  seedPromise = withMutationTrackingSuppressed(async () => {
     await db.transaction(
       'rw',
       [
@@ -125,7 +125,7 @@ export async function ensureDatabaseSeeded(): Promise<void> {
         }
       }
     );
-  })();
+  });
 
   try {
     await seedPromise;

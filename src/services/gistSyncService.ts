@@ -10,6 +10,7 @@ export interface GistSyncConfig {
   gistId: string;
   passphrase: string; // Optional client-side AES-GCM passphrase
   autoPullOnLoad: boolean;
+  autoPushOnChange: boolean;
   lastSyncedAt: string | null;
 }
 
@@ -17,7 +18,8 @@ export const DEFAULT_GIST_CONFIG: GistSyncConfig = {
   token: '',
   gistId: '',
   passphrase: '',
-  autoPullOnLoad: false,
+  autoPullOnLoad: true,
+  autoPushOnChange: true,
   lastSyncedAt: null,
 };
 
@@ -160,6 +162,11 @@ interface GitHubGistResponse {
   files: Record<string, { content?: string; raw_url?: string; truncated?: boolean }>;
 }
 
+let autoPushTimer: ReturnType<typeof setTimeout> | null = null;
+let pushInFlight = false;
+let pullInFlight = false;
+let lastAutoPullCheckMs = 0;
+
 export const gistSyncService = {
   async verifyTokenAndFindGist(token: string): Promise<{
     login: string;
@@ -300,5 +307,68 @@ export const gistSyncService = {
       updatedAt: gist.updated_at,
       preview,
     };
+  },
+
+  async pullAndMergeIfNewer(force = false): Promise<{ updated: boolean; exportedAt?: string }> {
+    const cfg = loadGistConfig();
+    if (!cfg.autoPullOnLoad || !cfg.token.trim()) return { updated: false };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return { updated: false };
+    const nowMs = Date.now();
+    if (!force && nowMs - lastAutoPullCheckMs < 30_000) return { updated: false };
+    if (pullInFlight || pushInFlight) return { updated: false };
+
+    pullInFlight = true;
+    lastAutoPullCheckMs = nowMs;
+    try {
+      const pulled = await this.pullPreviewFromGist(cfg);
+      if (
+        pulled.preview.valid &&
+        pulled.preview.payload &&
+        (!cfg.lastSyncedAt || pulled.preview.payload.exportedAt > cfg.lastSyncedAt)
+      ) {
+        await backupService.importBackup(pulled.preview.payload, 'merge');
+        saveGistConfig({
+          ...loadGistConfig(),
+          lastSyncedAt: pulled.preview.payload.exportedAt,
+        });
+        return { updated: true, exportedAt: pulled.preview.payload.exportedAt };
+      }
+      return { updated: false };
+    } catch {
+      return { updated: false };
+    } finally {
+      pullInFlight = false;
+    }
+  },
+
+  scheduleAutoPush(onSynced?: () => void): void {
+    const cfg = loadGistConfig();
+    if (!cfg.autoPushOnChange || !cfg.token.trim()) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    if (autoPushTimer) clearTimeout(autoPushTimer);
+    autoPushTimer = setTimeout(() => {
+      autoPushTimer = null;
+      void this.flushAutoPush(onSynced);
+    }, 4000);
+  },
+
+  async flushAutoPush(onSynced?: () => void): Promise<boolean> {
+    const cfg = loadGistConfig();
+    if (!cfg.autoPushOnChange || !cfg.token.trim() || pushInFlight || pullInFlight) {
+      return false;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+
+    pushInFlight = true;
+    try {
+      await this.pushToGist(cfg);
+      onSynced?.();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      pushInFlight = false;
+    }
   },
 };

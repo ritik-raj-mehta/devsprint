@@ -810,19 +810,35 @@ export function SettingsPage() {
               />
             </div>
 
-            <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2.5 text-xs text-text-secondary cursor-pointer min-h-[40px]">
-              <input
-                type="checkbox"
-                checked={gistConfig.autoPullOnLoad}
-                onChange={(e) => {
-                  const next = { ...gistConfig, autoPullOnLoad: e.target.checked };
-                  setGistConfig(next);
-                  saveGistConfig(next);
-                }}
-                className="h-4 w-4 accent-indigo-500"
-              />
-              <span>Auto-pull & merge newer cloud backup on app open</span>
-            </label>
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-secondary cursor-pointer min-h-[40px]">
+                <input
+                  type="checkbox"
+                  checked={gistConfig.autoPushOnChange}
+                  onChange={(e) => {
+                    const next = { ...gistConfig, autoPushOnChange: e.target.checked };
+                    setGistConfig(next);
+                    saveGistConfig(next);
+                  }}
+                  className="h-4 w-4 accent-indigo-500"
+                />
+                <span>Auto-push changes to Cloud Gist automatically (4s delay)</span>
+              </label>
+
+              <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-secondary cursor-pointer min-h-[40px]">
+                <input
+                  type="checkbox"
+                  checked={gistConfig.autoPullOnLoad}
+                  onChange={(e) => {
+                    const next = { ...gistConfig, autoPullOnLoad: e.target.checked };
+                    setGistConfig(next);
+                    saveGistConfig(next);
+                  }}
+                  className="h-4 w-4 accent-indigo-500"
+                />
+                <span>Auto-pull & merge newer cloud backup on app open / tab focus</span>
+              </label>
+            </div>
           </div>
 
           {connectedUser && (

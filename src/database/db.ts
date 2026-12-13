@@ -120,6 +120,76 @@ export class DevSprintDB extends Dexie {
 
 export const db = new DevSprintDB();
 
+type MutationListener = () => void;
+const mutationListeners = new Set<MutationListener>();
+let mutationSuppressionDepth = 0;
+
+export function onUserDataMutated(listener: MutationListener): () => void {
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+}
+
+export async function withMutationTrackingSuppressed<T>(fn: () => Promise<T>): Promise<T> {
+  mutationSuppressionDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    mutationSuppressionDepth = Math.max(0, mutationSuppressionDepth - 1);
+  }
+}
+
+function attachSyncMutationHooks(database: DevSprintDB): void {
+  const trackedTables = [
+    database.settings,
+    database.roadmapDays,
+    database.tasks,
+    database.routineCompletions,
+    database.dsaTopics,
+    database.dsaProblems,
+    database.syllabusTopics,
+    database.revisions,
+    database.projects,
+    database.projectTasks,
+    database.studySessions,
+    database.notes,
+    database.resources,
+    database.interviewQuestions,
+    database.machineCoding,
+    database.mockInterviews,
+    database.readinessChecklist,
+    database.jobApplications,
+  ];
+
+  const notifyAfterTx = (trans: { on: (event: string, fn: () => void) => void }) => {
+    if (mutationSuppressionDepth > 0) return;
+    trans.on('complete', () => {
+      if (mutationSuppressionDepth > 0) return;
+      for (const listener of mutationListeners) {
+        listener();
+      }
+    });
+  };
+
+  for (const table of trackedTables) {
+    table.hook('creating', function () {
+      const tx = Dexie.currentTransaction;
+      if (tx) notifyAfterTx(tx);
+    });
+    table.hook('updating', function () {
+      const tx = Dexie.currentTransaction;
+      if (tx) notifyAfterTx(tx);
+    });
+    table.hook('deleting', function () {
+      const tx = Dexie.currentTransaction;
+      if (tx) notifyAfterTx(tx);
+    });
+  }
+}
+
+attachSyncMutationHooks(db);
+
 export async function requestPersistentStorage(): Promise<{
   supported: boolean;
   persisted: boolean;

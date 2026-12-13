@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BACKUP_SCHEMA_VERSION } from '@/constants';
-import { db } from '@/database/db';
+import { db, withMutationTrackingSuppressed } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
 import type { BackupPayload } from '@/types';
 import { downloadFile } from '@/utils/export';
@@ -194,29 +194,31 @@ export const backupService = {
       db.jobApplications,
     ];
 
-    await db.transaction('rw', allTables, async () => {
-      if (mode === 'replace') {
-        await Promise.all(allTables.map((t) => t.clear()));
-      }
+    await withMutationTrackingSuppressed(async () => {
+      await db.transaction('rw', allTables, async () => {
+        if (mode === 'replace') {
+          await Promise.all(allTables.map((t) => t.clear()));
+        }
 
-      if (d.settings.length) await db.settings.bulkPut(d.settings);
-      if (d.roadmapDays.length) await db.roadmapDays.bulkPut(d.roadmapDays);
-      if (d.tasks.length) await db.tasks.bulkPut(d.tasks);
-      if (d.routineCompletions.length) await db.routineCompletions.bulkPut(d.routineCompletions);
-      if (d.dsaTopics.length) await db.dsaTopics.bulkPut(d.dsaTopics);
-      if (d.dsaProblems.length) await db.dsaProblems.bulkPut(d.dsaProblems);
-      if (d.syllabusTopics.length) await db.syllabusTopics.bulkPut(d.syllabusTopics);
-      if (d.revisions.length) await db.revisions.bulkPut(d.revisions);
-      if (d.projects.length) await db.projects.bulkPut(d.projects);
-      if (d.projectTasks.length) await db.projectTasks.bulkPut(d.projectTasks);
-      if (d.studySessions.length) await db.studySessions.bulkPut(d.studySessions);
-      if (d.notes.length) await db.notes.bulkPut(d.notes);
-      if (d.resources.length) await db.resources.bulkPut(d.resources);
-      if (d.interviewQuestions.length) await db.interviewQuestions.bulkPut(d.interviewQuestions);
-      if (d.machineCoding.length) await db.machineCoding.bulkPut(d.machineCoding);
-      if (d.mockInterviews.length) await db.mockInterviews.bulkPut(d.mockInterviews);
-      if (d.readinessChecklist.length) await db.readinessChecklist.bulkPut(d.readinessChecklist);
-      if (d.jobApplications.length) await db.jobApplications.bulkPut(d.jobApplications);
+        if (d.settings.length) await db.settings.bulkPut(d.settings);
+        if (d.roadmapDays.length) await db.roadmapDays.bulkPut(d.roadmapDays);
+        if (d.tasks.length) await db.tasks.bulkPut(d.tasks);
+        if (d.routineCompletions.length) await db.routineCompletions.bulkPut(d.routineCompletions);
+        if (d.dsaTopics.length) await db.dsaTopics.bulkPut(d.dsaTopics);
+        if (d.dsaProblems.length) await db.dsaProblems.bulkPut(d.dsaProblems);
+        if (d.syllabusTopics.length) await db.syllabusTopics.bulkPut(d.syllabusTopics);
+        if (d.revisions.length) await db.revisions.bulkPut(d.revisions);
+        if (d.projects.length) await db.projects.bulkPut(d.projects);
+        if (d.projectTasks.length) await db.projectTasks.bulkPut(d.projectTasks);
+        if (d.studySessions.length) await db.studySessions.bulkPut(d.studySessions);
+        if (d.notes.length) await db.notes.bulkPut(d.notes);
+        if (d.resources.length) await db.resources.bulkPut(d.resources);
+        if (d.interviewQuestions.length) await db.interviewQuestions.bulkPut(d.interviewQuestions);
+        if (d.machineCoding.length) await db.machineCoding.bulkPut(d.machineCoding);
+        if (d.mockInterviews.length) await db.mockInterviews.bulkPut(d.mockInterviews);
+        if (d.readinessChecklist.length) await db.readinessChecklist.bulkPut(d.readinessChecklist);
+        if (d.jobApplications.length) await db.jobApplications.bulkPut(d.jobApplications);
+      });
     });
 
     await ensureDatabaseSeeded();
@@ -244,8 +246,10 @@ export const backupService = {
       db.readinessChecklist,
       db.jobApplications,
     ];
-    await db.transaction('rw', allTables, async () => {
-      await Promise.all(allTables.map((t) => t.clear()));
+    await withMutationTrackingSuppressed(async () => {
+      await db.transaction('rw', allTables, async () => {
+        await Promise.all(allTables.map((t) => t.clear()));
+      });
     });
     await ensureDatabaseSeeded();
   },

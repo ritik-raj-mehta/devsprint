@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AppRouter } from '@/app/router/AppRouter';
+import { onUserDataMutated } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
-import { backupService } from '@/services/backupService';
-import { gistSyncService, loadGistConfig, saveGistConfig } from '@/services/gistSyncService';
+import { gistSyncService } from '@/services/gistSyncService';
 import { applyThemeToDocument, settingsService } from '@/services/settingsService';
 import { useTimerStore } from '@/stores/timerStore';
 
@@ -20,28 +20,7 @@ export function App() {
         await useTimerStore.getState().hydrate();
 
         // Optional non-destructive auto-pull from Private GitHub Gist when enabled
-        const gistCfg = loadGistConfig();
-        if (gistCfg.autoPullOnLoad && gistCfg.token && navigator.onLine) {
-          void (async () => {
-            try {
-              const pulled = await gistSyncService.pullPreviewFromGist(gistCfg);
-              if (
-                pulled.preview.valid &&
-                pulled.preview.payload &&
-                (!gistCfg.lastSyncedAt ||
-                  pulled.preview.payload.exportedAt > gistCfg.lastSyncedAt)
-              ) {
-                await backupService.importBackup(pulled.preview.payload, 'merge');
-                saveGistConfig({
-                  ...loadGistConfig(),
-                  lastSyncedAt: pulled.preview.payload.exportedAt,
-                });
-              }
-            } catch {
-              // Silent background fallback if offline or token expired
-            }
-          })();
-        }
+        void gistSyncService.pullAndMergeIfNewer(true);
 
         if (active) setReady(true);
       } catch (err) {
@@ -57,9 +36,22 @@ export function App() {
       void useTimerStore.getState().checkTargetCompletion();
     }, 1000);
 
+    // Hands-free debounced auto-push when local data changes, and auto-pull when tab refocuses
+    const unsubscribeMutations = onUserDataMutated(() => {
+      gistSyncService.scheduleAutoPush();
+    });
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void gistSyncService.pullAndMergeIfNewer(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       active = false;
       clearInterval(interval);
+      unsubscribeMutations();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
