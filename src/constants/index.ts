@@ -11,29 +11,20 @@ import type {
 export const APP_NAME = 'DevSprint';
 export const APP_SUBTITLE = 'My Developer Journey';
 export const DB_NAME = 'devsprint-db';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const BACKUP_SCHEMA_VERSION = 1;
 
 export const DEFAULT_WEEKDAY_SCHEDULE: ScheduleSlotTemplate[] = [
-  { id: 'wd-wake', startTime: '06:00', endTime: '06:15', title: 'Wake up', type: 'routine', durationMinutes: 15 },
-  {
-    id: 'wd-dsa',
-    startTime: '06:15',
-    endTime: '07:45',
-    title: 'DSA Preparation (C++ / Striver A2Z)',
-    type: 'study',
-    category: 'DSA',
-    durationMinutes: 90,
-  },
-  { id: 'wd-ready', startTime: '07:45', endTime: '08:00', title: 'Get ready', type: 'routine', durationMinutes: 15 },
-  { id: 'wd-gym', startTime: '08:00', endTime: '09:00', title: 'Gym', type: 'routine', durationMinutes: 60 },
+  { id: 'wd-wake', startTime: '07:30', endTime: '07:45', title: 'Wake up & freshen up', type: 'routine', durationMinutes: 15 },
+  { id: 'wd-gym', startTime: '07:45', endTime: '08:45', title: 'Gym', type: 'routine', durationMinutes: 60 },
+  { id: 'wd-ready', startTime: '08:45', endTime: '09:15', title: 'Get ready', type: 'routine', durationMinutes: 30 },
   {
     id: 'wd-breakfast',
-    startTime: '09:00',
+    startTime: '09:15',
     endTime: '10:00',
-    title: 'Breakfast and preparation',
+    title: 'Breakfast and office preparation',
     type: 'routine',
-    durationMinutes: 60,
+    durationMinutes: 45,
   },
   {
     id: 'wd-office',
@@ -45,24 +36,33 @@ export const DEFAULT_WEEKDAY_SCHEDULE: ScheduleSlotTemplate[] = [
   },
   { id: 'wd-dinner', startTime: '20:30', endTime: '21:00', title: 'Dinner', type: 'routine', durationMinutes: 30 },
   {
-    id: 'wd-dev',
+    id: 'wd-dsa',
     startTime: '21:00',
     endTime: '22:30',
+    title: 'DSA Preparation (C++ / Striver A2Z)',
+    type: 'study',
+    category: 'DSA',
+    durationMinutes: 90,
+  },
+  {
+    id: 'wd-dev',
+    startTime: '22:30',
+    endTime: '00:00',
     title: 'Development, Projects or CS Fundamentals',
     type: 'study',
     category: 'Development',
     durationMinutes: 90,
   },
-  { id: 'wd-relax', startTime: '22:30', endTime: '23:00', title: 'Relaxation', type: 'routine', durationMinutes: 30 },
-  { id: 'wd-sleep', startTime: '23:00', endTime: '06:00', title: 'Sleep', type: 'routine', durationMinutes: 420 },
+  { id: 'wd-relax', startTime: '00:00', endTime: '00:30', title: 'Relaxation & wind-down', type: 'routine', durationMinutes: 30 },
+  { id: 'wd-sleep', startTime: '00:30', endTime: '07:30', title: 'Sleep', type: 'routine', durationMinutes: 420 },
 ];
 
 export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
-  { id: 'we-wake', startTime: '06:00', endTime: '06:15', title: 'Wake up', type: 'routine', durationMinutes: 15 },
+  { id: 'we-wake', startTime: '07:30', endTime: '07:45', title: 'Wake up', type: 'routine', durationMinutes: 15 },
   {
     id: 'we-dsa',
-    startTime: '06:15',
-    endTime: '07:45',
+    startTime: '07:45',
+    endTime: '09:15',
     title: 'DSA Practice',
     type: 'study',
     category: 'DSA',
@@ -70,18 +70,18 @@ export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
   },
   {
     id: 'we-gym',
-    startTime: '08:00',
-    endTime: '09:00',
+    startTime: '09:15',
+    endTime: '10:15',
     title: 'Gym (if scheduled)',
     type: 'routine',
     durationMinutes: 60,
     optional: true,
   },
-  { id: 'we-breakfast', startTime: '09:00', endTime: '10:00', title: 'Breakfast', type: 'routine', durationMinutes: 60 },
+  { id: 'we-breakfast', startTime: '10:15', endTime: '11:00', title: 'Breakfast & get ready', type: 'routine', durationMinutes: 45 },
   {
     id: 'we-dev',
-    startTime: '10:00',
-    endTime: '12:00',
+    startTime: '11:00',
+    endTime: '13:00',
     title: 'Development and Projects',
     type: 'study',
     category: 'Development',
@@ -89,16 +89,16 @@ export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
   },
   {
     id: 'we-rest',
-    startTime: '12:00',
-    endTime: '16:00',
+    startTime: '13:00',
+    endTime: '17:00',
     title: 'Lunch, rest and personal time',
     type: 'routine',
     durationMinutes: 240,
   },
   {
     id: 'we-proj',
-    startTime: '16:00',
-    endTime: '17:30',
+    startTime: '17:00',
+    endTime: '18:30',
     title: 'Projects, CS Fundamentals or Mock Interviews',
     type: 'study',
     category: 'Project',
@@ -106,11 +106,19 @@ export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
   },
   {
     id: 'we-personal',
-    startTime: '17:30',
-    endTime: '23:00',
-    title: 'Personal time',
+    startTime: '18:30',
+    endTime: '00:30',
+    title: 'Personal time & wind-down',
     type: 'routine',
-    durationMinutes: 330,
+    durationMinutes: 360,
+  },
+  {
+    id: 'we-sleep',
+    startTime: '00:30',
+    endTime: '07:30',
+    title: 'Sleep',
+    type: 'routine',
+    durationMinutes: 420,
   },
 ];
 
@@ -141,8 +149,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weekendSchedule: DEFAULT_WEEKEND_SCHEDULE,
   gymSchedule: {
     enabledDays: [1, 2, 3, 4, 5, 6],
-    startTime: '08:00',
-    endTime: '09:00',
+    startTime: '07:45',
+    endTime: '08:45',
   },
   timerPreferences: {
     pomodoroMinutes: 25,

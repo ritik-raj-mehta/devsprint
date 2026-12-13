@@ -16,7 +16,11 @@ import {
   Unplug,
   Upload,
 } from 'lucide-react';
-import { ACCENT_OPTIONS } from '@/constants';
+import {
+  ACCENT_OPTIONS,
+  DEFAULT_WEEKDAY_SCHEDULE,
+  DEFAULT_WEEKEND_SCHEDULE,
+} from '@/constants';
 import { getStorageEstimate, requestPersistentStorage } from '@/database/db';
 import {
   useDsaProblems,
@@ -100,6 +104,7 @@ export function SettingsPage() {
   const [showToken, setShowToken] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [connectedUser, setConnectedUser] = useState<string | null>(null);
+  const [scheduleTab, setScheduleTab] = useState<'weekday' | 'weekend'>('weekday');
 
   useEffect(() => {
     setDraft(settings);
@@ -461,7 +466,7 @@ export function SettingsPage() {
             {/* Gym Schedule & Project Targets */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 pt-2 border-t border-border">
               <div className="space-y-2">
-                <p className="text-xs font-medium text-text-secondary">Gym Schedule Days</p>
+                <p className="text-xs font-medium text-text-secondary">Gym Schedule Days & Time</p>
                 <div className="flex flex-wrap gap-1.5">
                   {DAY_CHIPS.map((d) => {
                     const active = draft.gymSchedule.enabledDays.includes(d.idx);
@@ -485,6 +490,30 @@ export function SettingsPage() {
                       </Button>
                     );
                   })}
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1 max-w-xs">
+                  <Input
+                    type="time"
+                    value={draft.gymSchedule.startTime}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        gymSchedule: { ...draft.gymSchedule, startTime: e.target.value },
+                      })
+                    }
+                    aria-label="Gym start time"
+                  />
+                  <Input
+                    type="time"
+                    value={draft.gymSchedule.endTime}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        gymSchedule: { ...draft.gymSchedule, endTime: e.target.value },
+                      })
+                    }
+                    aria-label="Gym end time"
+                  />
                 </div>
               </div>
 
@@ -512,6 +541,133 @@ export function SettingsPage() {
                     </label>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* Editable Daily Timetable */}
+            <div className="space-y-3 pt-3 border-t border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-semibold text-text-primary">
+                    Daily Timetable (7:30 AM Wake-up Default)
+                  </p>
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={scheduleTab === 'weekday' ? 'primary' : 'outline'}
+                      onClick={() => setScheduleTab('weekday')}
+                    >
+                      Mon–Fri
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={scheduleTab === 'weekend' ? 'primary' : 'outline'}
+                      onClick={() => setScheduleTab('weekend')}
+                    >
+                      Sat–Sun
+                    </Button>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setDraft({
+                      ...draft,
+                      weekdaySchedule: DEFAULT_WEEKDAY_SCHEDULE,
+                      weekendSchedule: DEFAULT_WEEKEND_SCHEDULE,
+                      gymSchedule: {
+                        ...draft.gymSchedule,
+                        startTime: '07:45',
+                        endTime: '08:45',
+                      },
+                    });
+                    addToast({
+                      title: 'Reset draft timetable to 7:30 AM schedule',
+                      description: 'Click Save Configuration to apply.',
+                    });
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset 7:30 AM Default</span>
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                {(scheduleTab === 'weekday' ? draft.weekdaySchedule : draft.weekendSchedule).map(
+                  (slot, idx) => (
+                    <div
+                      key={slot.id}
+                      className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-bg p-2.5 sm:grid-cols-12 sm:items-center"
+                    >
+                      <div className="sm:col-span-4">
+                        <Input
+                          value={slot.title}
+                          onChange={(e) => {
+                            const key =
+                              scheduleTab === 'weekday' ? 'weekdaySchedule' : 'weekendSchedule';
+                            const next = [...draft[key]];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            setDraft({ ...draft, [key]: next });
+                          }}
+                          aria-label={`Title for ${slot.id}`}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:col-span-4">
+                        <Input
+                          type="time"
+                          value={slot.startTime}
+                          onChange={(e) => {
+                            const key =
+                              scheduleTab === 'weekday' ? 'weekdaySchedule' : 'weekendSchedule';
+                            const next = [...draft[key]];
+                            next[idx] = { ...next[idx], startTime: e.target.value };
+                            setDraft({ ...draft, [key]: next });
+                          }}
+                          aria-label={`Start time for ${slot.title}`}
+                        />
+                        <Input
+                          type="time"
+                          value={slot.endTime}
+                          onChange={(e) => {
+                            const key =
+                              scheduleTab === 'weekday' ? 'weekdaySchedule' : 'weekendSchedule';
+                            const next = [...draft[key]];
+                            next[idx] = { ...next[idx], endTime: e.target.value };
+                            setDraft({ ...draft, [key]: next });
+                          }}
+                          aria-label={`End time for ${slot.title}`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Input
+                          type="number"
+                          min={5}
+                          value={slot.durationMinutes}
+                          onChange={(e) => {
+                            const key =
+                              scheduleTab === 'weekday' ? 'weekdaySchedule' : 'weekendSchedule';
+                            const next = [...draft[key]];
+                            next[idx] = {
+                              ...next[idx],
+                              durationMinutes: Number(e.target.value) || 15,
+                            };
+                            setDraft({ ...draft, [key]: next });
+                          }}
+                          aria-label={`Minutes for ${slot.title}`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2 flex justify-end">
+                        <Badge variant={slot.type === 'study' ? 'accent' : 'outline'}>
+                          {slot.type === 'study' ? slot.category ?? 'Study' : 'Routine'}
+                        </Badge>
+                      </div>
+                    </div>
+                  )
+                )}
               </div>
             </div>
           </CardContent>

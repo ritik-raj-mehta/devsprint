@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS } from '@/constants';
+import {
+  DEFAULT_SETTINGS,
+  DEFAULT_WEEKDAY_SCHEDULE,
+  DEFAULT_WEEKEND_SCHEDULE,
+} from '@/constants';
 import { SEED_DSA_TOPICS } from '@/data/dsa/dsaTopics';
 import { SEED_SYLLABUS_TOPICS } from '@/data/development/syllabusData';
 import { generateRoadmapSeed } from '@/data/roadmap/roadmapGenerator';
@@ -58,6 +62,23 @@ describe('Date utilities & Preparation timeline', () => {
 
   it('calculates exactly 400 planned study hours over 16 weeks (112 days)', () => {
     expect(calculateTotalPlannedHours(DEFAULT_SETTINGS)).toBe(400);
+  });
+
+  it('configures 7:30 AM wake-up daily schedules while keeping 180m weekday and 300m weekend study', () => {
+    expect(DEFAULT_WEEKDAY_SCHEDULE[0].startTime).toBe('07:30');
+    expect(DEFAULT_WEEKEND_SCHEDULE[0].startTime).toBe('07:30');
+
+    const weekdayStudyMins = DEFAULT_WEEKDAY_SCHEDULE.filter((s) => s.type === 'study').reduce(
+      (sum, s) => sum + s.durationMinutes,
+      0
+    );
+    const weekendStudyMins = DEFAULT_WEEKEND_SCHEDULE.filter((s) => s.type === 'study').reduce(
+      (sum, s) => sum + s.durationMinutes,
+      0
+    );
+
+    expect(weekdayStudyMins).toBe(180);
+    expect(weekendStudyMins).toBe(300);
   });
 
   it('calculates study streaks accurately', () => {

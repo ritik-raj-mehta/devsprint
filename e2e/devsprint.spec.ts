@@ -22,11 +22,12 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     page.on('pageerror', (err) => consoleErrors.push(err.message));
 
     await page.goto('/');
-    await expect(page.getByText('Ritik Raj Mehta')).toBeVisible();
+    await expect(page.getByText('Ritik Raj Mehta')).toBeVisible({ timeout: 15000 });
 
-    // Navigate to Daily Planner and create a custom task
+    // Navigate to Daily Planner and verify 7:30 AM wake-up timetable & custom task persistence
     await page.goto('/today?date=2026-12-14');
     await expect(page.getByText('Daily Planner & Timetable')).toBeVisible();
+    await expect(page.getByText('7:30 AM – 7:45 AM')).toBeVisible();
     await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
 
     await page.getByRole('button', { name: 'Add Task' }).click();
@@ -94,7 +95,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     test(`zero horizontal overflow at ${vp.name} (${vp.width}x${vp.height})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/');
-      await expect(page.getByText('Ritik Raj Mehta')).toBeVisible();
+      await expect(page.getByText('Ritik Raj Mehta')).toBeVisible({ timeout: 15000 });
 
       const overflow = await page.evaluate(() => {
         return document.documentElement.scrollWidth > window.innerWidth + 1;

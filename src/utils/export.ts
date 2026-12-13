@@ -1,4 +1,5 @@
-import type { DsaProblem, JobApplication, NoteRecord, StudySession, StudyTask } from '@/types';
+import type { DsaProblem, JobApplication, NoteRecord, StudySession, StudyTask, UserSettings } from '@/types';
+import { addDaysToDateStr, isWeekendDate } from './date';
 
 export function downloadFile(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
@@ -123,6 +124,7 @@ export function exportNoteMarkdown(note: NoteRecord): void {
 export interface IcsEventInput {
   uid: string;
   date: string; // YYYY-MM-DD
+  endDate?: string; // optional YYYY-MM-DD if event crosses midnight
   startTime?: string; // HH:mm
   endTime?: string; // HH:mm
   summary: string;
@@ -156,7 +158,7 @@ export function buildIcsContent(events: IcsEventInput[]): string {
     lines.push(`DTSTAMP:${stamp}`);
     if (ev.startTime && ev.endTime) {
       lines.push(`DTSTART:${formatIcsDateTime(ev.date, ev.startTime)}`);
-      lines.push(`DTEND:${formatIcsDateTime(ev.date, ev.endTime)}`);
+      lines.push(`DTEND:${formatIcsDateTime(ev.endDate ?? ev.date, ev.endTime)}`);
     } else {
       lines.push(`DTSTART;VALUE=DATE:${formatIcsDateTime(ev.date)}`);
     }
@@ -171,13 +173,33 @@ export function buildIcsContent(events: IcsEventInput[]): string {
   return lines.join('\r\n');
 }
 
-export function tasksToIcsEvents(tasks: StudyTask[]): IcsEventInput[] {
-  return tasks.map((t) => ({
-    uid: t.id,
-    date: t.scheduledDate,
-    startTime: t.category === 'DSA' ? '06:15' : '21:00',
-    endTime: t.category === 'DSA' ? '07:45' : '22:30',
-    summary: `[${t.category}] ${t.title}`,
-    description: t.description || t.subtopics.join(', '),
-  }));
+export function tasksToIcsEvents(tasks: StudyTask[], settings?: UserSettings): IcsEventInput[] {
+  return tasks.map((t) => {
+    const weekend = isWeekendDate(t.scheduledDate);
+    const schedule = settings
+      ? weekend
+        ? settings.weekendSchedule
+        : settings.weekdaySchedule
+      : null;
+    const studySlots = schedule?.filter((s) => s.type === 'study') ?? [];
+
+    const matchedSlot =
+      t.category === 'DSA'
+        ? studySlots.find((s) => s.category === 'DSA')
+        : studySlots.find((s) => s.category !== 'DSA');
+
+    const startTime = matchedSlot?.startTime ?? (t.category === 'DSA' ? (weekend ? '07:45' : '21:00') : (weekend ? '11:00' : '22:30'));
+    const endTime = matchedSlot?.endTime ?? (t.category === 'DSA' ? (weekend ? '09:15' : '22:30') : (weekend ? '13:00' : '00:00'));
+    const crossesMidnight = endTime <= startTime;
+
+    return {
+      uid: t.id,
+      date: t.scheduledDate,
+      endDate: crossesMidnight ? addDaysToDateStr(t.scheduledDate, 1) : t.scheduledDate,
+      startTime,
+      endTime,
+      summary: `[${t.category}] ${t.title}`,
+      description: t.description || t.subtopics.join(', '),
+    };
+  });
 }

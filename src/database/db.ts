@@ -1,5 +1,9 @@
 import Dexie, { type Table } from 'dexie';
-import { DB_NAME, DB_VERSION } from '@/constants';
+import {
+  DB_NAME,
+  DEFAULT_WEEKDAY_SCHEDULE,
+  DEFAULT_WEEKEND_SCHEDULE,
+} from '@/constants';
 import type {
   ActiveTimerState,
   DsaProblem,
@@ -45,7 +49,7 @@ export class DevSprintDB extends Dexie {
 
   constructor(name = DB_NAME) {
     super(name);
-    this.version(DB_VERSION).stores({
+    const schema = {
       settings: 'id',
       roadmapDays: 'id, dayNumber, weekNumber, monthNumber, date',
       tasks: 'id, dayNumber, scheduledDate, category, status, priority, isCustom',
@@ -65,7 +69,35 @@ export class DevSprintDB extends Dexie {
       mockInterviews: 'id, date, status',
       readinessChecklist: 'id, completed',
       jobApplications: 'id, status, applicationDate, interviewDate, followUpDate',
-    });
+    };
+
+    this.version(1).stores(schema);
+
+    this.version(2)
+      .stores(schema)
+      .upgrade(async (tx) => {
+        const settingsTable = tx.table<UserSettings, string>('settings');
+        const current = await settingsTable.get('default');
+        if (!current) return;
+
+        // Migrate legacy 6:00 AM default schedule to the 7:30 AM wake-up schedule
+        const isLegacyWake =
+          current.weekdaySchedule?.[0]?.startTime === '06:00' ||
+          current.weekendSchedule?.[0]?.startTime === '06:00';
+
+        if (isLegacyWake) {
+          await settingsTable.update('default', {
+            weekdaySchedule: DEFAULT_WEEKDAY_SCHEDULE,
+            weekendSchedule: DEFAULT_WEEKEND_SCHEDULE,
+            gymSchedule: {
+              ...current.gymSchedule,
+              startTime: '07:45',
+              endTime: '08:45',
+            },
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      });
   }
 }
 

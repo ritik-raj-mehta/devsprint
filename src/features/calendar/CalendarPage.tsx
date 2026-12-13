@@ -140,7 +140,7 @@ export function CalendarPage() {
   const handleExportIcs = () => {
     const visibleDates = new Set(cells.map((c) => c.date));
     const visibleTasks = tasks.filter((t) => visibleDates.has(t.scheduledDate));
-    const events = tasksToIcsEvents(visibleTasks);
+    const events = tasksToIcsEvents(visibleTasks, settings);
     for (const m of mockInterviews) {
       if (visibleDates.has(m.date)) {
         events.push({
