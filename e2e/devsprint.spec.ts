@@ -52,6 +52,14 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.getByRole('button', { name: 'Gantt View' }).click();
     await expect(page.getByText('16-Week Gantt Roadmap')).toBeVisible();
 
+    // Check unified All Study Topics & Tasks section
+    await page.goto('/topics');
+    await expect(page.getByText('All Study Topics & Tasks')).toBeVisible();
+    await page.getByRole('button', { name: 'Add Study Topic / Task' }).click();
+    await page.getByPlaceholder('e.g. Revise Redis Pub/Sub & Rate Limiting').fill('E2E Unified Topic Item');
+    await page.getByRole('button', { name: 'Add to Roadmap' }).click();
+    await expect(page.getByText('E2E Unified Topic Item')).toBeVisible();
+
     // Check Daily Habits module (create habit, complete, weekly grid & stats)
     await page.goto('/habits');
     await expect(page.getByText('Daily Habits & Routine Progression')).toBeVisible();

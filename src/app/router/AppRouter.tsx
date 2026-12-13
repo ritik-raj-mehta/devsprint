@@ -52,6 +52,9 @@ const SettingsPage = lazy(() =>
 const HabitsPage = lazy(() =>
   import('@/features/habits/HabitsPage').then((m) => ({ default: m.HabitsPage }))
 );
+const AllTopicsPage = lazy(() =>
+  import('@/features/topics/AllTopicsPage').then((m) => ({ default: m.AllTopicsPage }))
+);
 
 function RouteLoader() {
   return (
@@ -91,6 +94,14 @@ export function AppRouter() {
             element={
               <Suspense fallback={<RouteLoader />}>
                 <RoadmapPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="topics"
+            element={
+              <Suspense fallback={<RouteLoader />}>
+                <AllTopicsPage />
               </Suspense>
             }
           />
