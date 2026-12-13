@@ -19,6 +19,7 @@ import { useAppStore } from '@/stores/appStore';
 import {
   computeElapsedMs,
   getModeDurationMinutes,
+  triggerBrowserNotification,
   useTimerStore,
 } from '@/stores/timerStore';
 import type { StudyCategory, StudySession, TimerMode } from '@/types';
@@ -378,6 +379,20 @@ export function StudyTimerPage() {
                     Alerts {settings.timerPreferences.notificationsEnabled ? 'On' : 'Off'}
                   </span>
                 </Button>
+                {settings.timerPreferences.notificationsEnabled && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      void triggerBrowserNotification(
+                        'DevSprint Test Alert',
+                        'Foreground timer notifications are active on this device.'
+                      )
+                    }
+                  >
+                    Test Alert
+                  </Button>
+                )}
               </div>
               <span className="text-[11px] text-text-muted">
                 Elapsed time uses wall-clock timestamps; mobile OS tab suspension may pause alerts

@@ -32,14 +32,33 @@ export function playCompletionTone(): void {
   }
 }
 
-export function triggerBrowserNotification(title: string, body: string): void {
+export async function triggerBrowserNotification(title: string, body: string): Promise<void> {
   if (typeof Notification === 'undefined') return;
-  if (Notification.permission === 'granted') {
-    try {
-      new Notification(title, { body, icon: './icons/icon-192.png' });
-    } catch {
-      // Ignore environments restricting Notification constructor
+  if (Notification.permission !== 'granted') return;
+
+  const options: NotificationOptions = {
+    body,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    tag: 'devsprint-timer',
+  };
+
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return;
+      }
     }
+  } catch {
+    // Fall back to window Notification constructor
+  }
+
+  try {
+    new Notification(title, options);
+  } catch {
+    // Ignore environments restricting Notification constructor (e.g. Android without SW)
   }
 }
 
@@ -259,7 +278,7 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       playCompletionTone();
     }
     if (settings?.timerPreferences.notificationsEnabled) {
-      triggerBrowserNotification(
+      await triggerBrowserNotification(
         'DevSprint Timer Complete',
         timer.mode === 'short_break' || timer.mode === 'long_break'
           ? 'Break finished! Ready to jump back in.'

@@ -46,7 +46,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
 
     // Check Roadmap 112-day, All 112 Days CRUD & Gantt view
     await page.goto('/roadmap');
-    await expect(page.getByText('All 112 days')).toBeVisible();
+    await expect(page.getByText(/All 112 days \(/)).toBeVisible();
     await page.getByRole('button', { name: 'All 112 Days' }).click();
     await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
     await page.getByRole('button', { name: 'Gantt View' }).click();

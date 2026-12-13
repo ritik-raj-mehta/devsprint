@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/database/db';
 import { ensureDatabaseSeeded } from '@/database/seed';
 import { taskRepository } from '@/repositories';
@@ -6,7 +6,11 @@ import { backupService } from '@/services/backupService';
 import { decryptPayloadText, encryptPayloadText } from '@/services/gistSyncService';
 import { revisionService } from '@/services/revisionService';
 import { settingsService } from '@/services/settingsService';
-import { computeElapsedMs, useTimerStore } from '@/stores/timerStore';
+import {
+  computeElapsedMs,
+  triggerBrowserNotification,
+  useTimerStore,
+} from '@/stores/timerStore';
 
 describe('IndexedDB Persistence, Seeding & Services', () => {
   beforeEach(async () => {
@@ -113,5 +117,31 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect(decrypted).toBe(sample);
 
     await expect(decryptPayloadText(encrypted, 'wrong-pass')).rejects.toThrow();
+  });
+
+  it('uses ServiceWorkerRegistration.showNotification when available for Android Chrome support', async () => {
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    const origNotification = globalThis.Notification;
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      value: { permission: 'granted' },
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue({ showNotification }),
+      },
+    });
+
+    await triggerBrowserNotification('Test Title', 'Test Body');
+    expect(showNotification).toHaveBeenCalledWith(
+      'Test Title',
+      expect.objectContaining({ body: 'Test Body', tag: 'devsprint-timer' })
+    );
+
+    Object.defineProperty(globalThis, 'Notification', {
+      configurable: true,
+      value: origNotification,
+    });
   });
 });
