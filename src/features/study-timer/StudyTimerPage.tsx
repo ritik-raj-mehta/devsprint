@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   Pause,
   Play,
@@ -78,6 +80,7 @@ export function StudyTimerPage() {
 
   const [manualOpen, setManualOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<StudySession | null>(null);
+  const [expandedHistoryDates, setExpandedHistoryDates] = useState<Record<string, boolean>>({});
   const [manualDate, setManualDate] = useState(today);
   const [manualCategory, setManualCategory] = useState<StudyCategory>('DSA');
   const [manualMinutes, setManualMinutes] = useState(60);
@@ -114,6 +117,32 @@ export function StudyTimerPage() {
     () => [...sessions].sort((a, b) => b.endedAt.localeCompare(a.endedAt)),
     [sessions]
   );
+
+  const todaySessions = useMemo(
+    () => sortedSessions.filter((s) => s.date === today),
+    [sortedSessions, today]
+  );
+
+  const olderSessionGroups = useMemo(() => {
+    const byDate = new Map<string, StudySession[]>();
+    for (const s of sortedSessions) {
+      if (s.date === today) continue;
+      const list = byDate.get(s.date) ?? [];
+      list.push(s);
+      byDate.set(s.date, list);
+    }
+    return Array.from(byDate.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, items]) => ({
+        date,
+        items,
+        totalMinutes: items.reduce((acc, s) => acc + s.durationMinutes, 0),
+      }));
+  }, [sortedSessions, today]);
+
+  const toggleHistoryDate = (date: string) => {
+    setExpandedHistoryDates((prev) => ({ ...prev, [date]: !prev[date] }));
+  };
 
   const todayMinutes = useMemo(
     () =>
@@ -471,7 +500,7 @@ export function StudyTimerPage() {
           <CardHeader>
             <CardTitle>Study Session History ({sortedSessions.length})</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 max-h-[540px] overflow-y-auto">
+          <CardContent className="space-y-4 max-h-[540px] overflow-y-auto">
             {sortedSessions.length === 0 ? (
               <EmptyState
                 icon={<Play className="h-5 w-5" />}
@@ -479,43 +508,98 @@ export function StudyTimerPage() {
                 description="Complete a Pomodoro/Focus timer or log a manual session to build your study log."
               />
             ) : (
-              sortedSessions.map((s) => (
-                <div
-                  key={s.id}
-                  className="flex items-start justify-between gap-2 rounded-lg border border-border bg-bg p-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="accent">{s.category}</Badge>
-                      <Badge variant="success">{s.durationMinutes}m</Badge>
-                      <span className="text-text-muted">
-                        {formatDateDisplay(s.date, settings.dateFormat)}
-                      </span>
+              <>
+                {/* Today's sessions shown individually */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-text-primary">
+                      Today ({formatDateDisplay(today, settings.dateFormat)})
+                    </span>
+                    <span className="text-text-muted">
+                      {todaySessions.length} {todaySessions.length === 1 ? 'session' : 'sessions'} ·{' '}
+                      {formatMinutesToHours(todayMinutes)}
+                    </span>
+                  </div>
+                  {todaySessions.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-border bg-bg/60 px-3 py-3 text-xs text-text-muted">
+                      No study sessions logged today yet.
                     </div>
-                    <p className="mt-1 font-medium text-text-primary truncate">
-                      {s.taskTitle || (s.isManual ? 'Manual study log' : `${s.mode} focus`)}
-                    </p>
-                    {s.notes && <p className="mt-0.5 text-text-secondary">{s.notes}</p>}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditingSession({ ...s })}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => timerRepository.deleteSession(s.id)}
-                      aria-label="Delete session"
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                    </Button>
-                  </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {todaySessions.map((s) => (
+                        <SessionHistoryRow
+                          key={s.id}
+                          session={s}
+                          dateLabel={formatDateDisplay(s.date, settings.dateFormat)}
+                          onEdit={() => setEditingSession({ ...s })}
+                          onDelete={() => void timerRepository.deleteSession(s.id)}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ))
+
+                {/* Older dates collapsed date-wise */}
+                {olderSessionGroups.length > 0 && (
+                  <div className="space-y-2 border-t border-border pt-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-text-secondary">
+                        Previous Days ({olderSessionGroups.length})
+                      </span>
+                      <span className="text-[11px] text-text-muted">Click a date to view</span>
+                    </div>
+                    <div className="space-y-2">
+                      {olderSessionGroups.map((group) => {
+                        const isExpanded = Boolean(expandedHistoryDates[group.date]);
+                        return (
+                          <div
+                            key={group.date}
+                            className="rounded-lg border border-border bg-bg overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleHistoryDate(group.date)}
+                              className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-bg-elevated transition-colors"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4 text-text-muted shrink-0" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-text-muted shrink-0" />
+                                )}
+                                <span className="font-semibold text-text-primary">
+                                  {formatDateDisplay(group.date, settings.dateFormat)}
+                                </span>
+                                <Badge variant="outline">
+                                  {group.items.length}{' '}
+                                  {group.items.length === 1 ? 'session' : 'sessions'}
+                                </Badge>
+                              </div>
+                              <Badge variant="success">
+                                {formatMinutesToHours(group.totalMinutes)}
+                              </Badge>
+                            </button>
+                            {isExpanded && (
+                              <div className="space-y-2 border-t border-border p-2.5 bg-bg-surface/40">
+                                {group.items.map((s) => (
+                                  <SessionHistoryRow
+                                    key={s.id}
+                                    session={s}
+                                    dateLabel={formatDateDisplay(s.date, settings.dateFormat)}
+                                    onEdit={() => setEditingSession({ ...s })}
+                                    onDelete={() => void timerRepository.deleteSession(s.id)}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -660,6 +744,42 @@ export function StudyTimerPage() {
           </div>
         )}
       </Modal>
+    </div>
+  );
+}
+
+function SessionHistoryRow({
+  session,
+  dateLabel,
+  onEdit,
+  onDelete,
+}: {
+  session: StudySession;
+  dateLabel: string;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2 rounded-lg border border-border bg-bg p-3 text-xs">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="accent">{session.category}</Badge>
+          <Badge variant="success">{session.durationMinutes}m</Badge>
+          <span className="text-text-muted">{dateLabel}</span>
+        </div>
+        <p className="mt-1 font-medium text-text-primary truncate">
+          {session.taskTitle || (session.isManual ? 'Manual study log' : `${session.mode} focus`)}
+        </p>
+        {session.notes && <p className="mt-0.5 text-text-secondary">{session.notes}</p>}
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        <Button size="sm" variant="ghost" onClick={onEdit}>
+          Edit
+        </Button>
+        <Button size="icon" variant="ghost" onClick={onDelete} aria-label="Delete session">
+          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+        </Button>
+      </div>
     </div>
   );
 }

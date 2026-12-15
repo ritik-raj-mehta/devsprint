@@ -109,9 +109,22 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await expect(page.getByText('Striver A2Z DSA Tracker')).toBeVisible();
     await expect(page.getByText('Topic-wise Target Progress (17 Topics)')).toBeVisible();
 
-    // Check Study Timer
+    // Check Study Timer & Today vs collapsed date-wise previous session history
     await page.goto('/timer');
     await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
+    await page.getByRole('button', { name: 'Log Manual Session' }).click();
+    await page.getByPlaceholder('What did you cover?').fill('E2E Today Session');
+    await page.getByRole('button', { name: 'Save Session' }).click();
+    await expect(page.getByText('E2E Today Session')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log Manual Session' }).click();
+    await page.locator('input[type="date"]').fill('2026-12-14');
+    await page.getByPlaceholder('What did you cover?').fill('E2E Yesterday Session');
+    await page.getByRole('button', { name: 'Save Session' }).click();
+    await expect(page.getByText('Previous Days (1)')).toBeVisible();
+    await expect(page.getByText('E2E Yesterday Session')).toBeHidden();
+    await page.getByRole('button', { name: /14-12-2026/ }).click();
+    await expect(page.getByText('E2E Yesterday Session')).toBeVisible();
 
     // Check Settings theme toggle & Cloud Sync section
     await page.goto('/settings');
