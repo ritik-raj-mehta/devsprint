@@ -123,8 +123,8 @@ export function DashboardPage() {
   );
 
   const streaks = useMemo(
-    () => calculateStudyStreaks(sessions, tasks, today),
-    [sessions, tasks, today]
+    () => calculateStudyStreaks(sessions, tasks, today, settings.timezone),
+    [sessions, tasks, today, settings.timezone]
   );
 
   const todayPlannedMinutes = getPlannedMinutesForDate(today, settings);

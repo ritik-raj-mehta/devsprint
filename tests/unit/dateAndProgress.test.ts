@@ -136,6 +136,74 @@ describe('Date utilities & Preparation timeline', () => {
     expect(streaks.currentStreak).toBe(3);
     expect(streaks.longestStreak).toBe(3);
   });
+
+  it('credits task completion streaks to the actual completion date in user timezone rather than scheduledDate', () => {
+    const streaks = calculateStudyStreaks(
+      [],
+      [
+        {
+          id: 't-mon',
+          dayNumber: 1,
+          scheduledDate: '2026-12-14',
+          originalDate: '2026-12-14',
+          title: 'Monday Task Completed Late',
+          description: '',
+          subtopics: [],
+          category: 'DSA',
+          priority: 'high',
+          status: 'completed',
+          estimatedMinutes: 60,
+          actualMinutes: 0,
+          notes: '',
+          resourceUrls: [],
+          subtasks: [],
+          linkedSyllabusIds: [],
+          isCustom: false,
+          createdAt: '2026-12-14T00:00:00.000Z',
+          updatedAt: '2026-12-15T10:00:00.000Z',
+          // 2026-12-14T20:00Z is 2026-12-15 01:30 AM in Asia/Kolkata
+          completedAt: '2026-12-14T20:00:00.000Z',
+        },
+      ],
+      '2026-12-15',
+      'Asia/Kolkata'
+    );
+    expect(streaks.currentStreak).toBe(1);
+    expect(streaks.longestStreak).toBe(1);
+
+    // If evaluated on 2026-12-14 alone, Monday should not get credited because task was finished on Dec 15
+    const mondayCheck = calculateStudyStreaks(
+      [],
+      [
+        {
+          id: 't-mon',
+          dayNumber: 1,
+          scheduledDate: '2026-12-14',
+          originalDate: '2026-12-14',
+          title: 'Monday Task Completed Late',
+          description: '',
+          subtopics: [],
+          category: 'DSA',
+          priority: 'high',
+          status: 'completed',
+          estimatedMinutes: 60,
+          actualMinutes: 0,
+          notes: '',
+          resourceUrls: [],
+          subtasks: [],
+          linkedSyllabusIds: [],
+          isCustom: false,
+          createdAt: '2026-12-14T00:00:00.000Z',
+          updatedAt: '2026-12-15T10:00:00.000Z',
+          completedAt: '2026-12-14T20:00:00.000Z',
+        },
+      ],
+      '2026-12-14',
+      'Asia/Kolkata'
+    );
+    expect(mondayCheck.currentStreak).toBe(0);
+    expect(mondayCheck.longestStreak).toBe(1);
+  });
 });
 
 describe('112-Day Roadmap & Seed Integrity', () => {

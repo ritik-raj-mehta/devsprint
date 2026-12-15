@@ -8,7 +8,13 @@ import type {
   SyllabusTopic,
   UserSettings,
 } from '@/types';
-import { addDaysToDateStr, diffCalendarDays, isWeekendDate } from './date';
+import {
+  addDaysToDateStr,
+  diffCalendarDays,
+  formatTimestampInTimezone,
+  isValidISODate,
+  isWeekendDate,
+} from './date';
 
 export interface PreparationTimelineState {
   phase: 'upcoming' | 'active' | 'completed';
@@ -78,7 +84,8 @@ export function isDsaProblemCountedAsSolved(problem: DsaProblem): boolean {
 export function calculateStudyStreaks(
   sessions: StudySession[],
   tasks: StudyTask[],
-  todayDate: string
+  todayDate: string,
+  timezone = 'Asia/Kolkata'
 ): { currentStreak: number; longestStreak: number } {
   const activeDates = new Set<string>();
   for (const s of sessions) {
@@ -86,7 +93,12 @@ export function calculateStudyStreaks(
   }
   for (const t of tasks) {
     if (t.status === 'completed' && t.completedAt) {
-      activeDates.add(t.scheduledDate);
+      const completedDate = isValidISODate(t.completedAt)
+        ? t.completedAt
+        : formatTimestampInTimezone(t.completedAt, timezone);
+      if (isValidISODate(completedDate)) {
+        activeDates.add(completedDate);
+      }
     }
   }
 

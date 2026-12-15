@@ -144,11 +144,9 @@ export function DailyPlannerPage() {
   );
 
   const plannedMinutes = getPlannedMinutesForDate(selectedDate, settings);
+  // Count strictly study sessions recorded on selectedDate so completing an overdue task on a later day never backdates hours
   const actualSessionMinutes = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0);
-  const taskLoggedMinutes = dayTasks.reduce((acc, t) => acc + (t.actualMinutes || 0), 0);
-  // Show recorded session time (or task manual actual minutes when higher without double-counting)
-  const effectiveActualMinutes = Math.max(actualSessionMinutes, taskLoggedMinutes);
-  const remainingMinutes = Math.max(0, plannedMinutes - effectiveActualMinutes);
+  const remainingMinutes = Math.max(0, plannedMinutes - actualSessionMinutes);
 
   const completedTasksCount = dayTasks.filter((t) => t.status === 'completed').length;
   const dailyCompletionPct =
@@ -375,7 +373,7 @@ export function DailyPlannerPage() {
             <span className="text-text-secondary">
               Logged:{' '}
               <strong className="text-text-primary tabular-nums">
-                {formatMinutesToHours(effectiveActualMinutes)}
+                {formatMinutesToHours(actualSessionMinutes)}
               </strong>{' '}
               / {formatMinutesToHours(plannedMinutes)}
             </span>
@@ -388,7 +386,7 @@ export function DailyPlannerPage() {
         </div>
         <div className="mt-3">
           <ProgressBar
-            value={effectiveActualMinutes}
+            value={actualSessionMinutes}
             max={plannedMinutes}
             colorClass={remainingMinutes === 0 ? 'bg-emerald-500' : 'bg-accent'}
           />

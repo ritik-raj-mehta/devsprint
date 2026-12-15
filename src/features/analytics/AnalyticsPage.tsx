@@ -66,7 +66,10 @@ export function AnalyticsPage() {
   const jobs = useJobApplications();
 
   const today = getTodayInTimezone(settings.timezone);
-  const streaks = useMemo(() => calculateStudyStreaks(sessions, tasks, today), [sessions, tasks, today]);
+  const streaks = useMemo(
+    () => calculateStudyStreaks(sessions, tasks, today, settings.timezone),
+    [sessions, tasks, today, settings.timezone]
+  );
   const totalCompletedHours = useMemo(() => calculateTotalCompletedStudyHours(sessions), [sessions]);
   const totalPlannedHours = useMemo(() => calculateTotalPlannedHours(settings), [settings]);
   const projectProgress = useMemo(
