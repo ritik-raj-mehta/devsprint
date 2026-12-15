@@ -59,6 +59,23 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await expect(status2).toHaveValue('in_progress');
     await expect(status1).toHaveValue('pending');
 
+    // Launch task timer modal from Play button, configure duration, open/pause, and discard cleanly
+    await page.getByRole('button', { name: 'Start timer' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Start Task Timer' })).toBeVisible();
+    await page.getByLabel('Timer Duration (minutes)').fill('45');
+    await expect(
+      page.getByRole('checkbox', { name: /Mark task Done automatically when timer finishes/i })
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'Start 45m Timer' }).click();
+    await expect(page).toHaveURL(/\/timer$/);
+    await expect(page.getByText('Auto-completes task when timer reaches 00:00')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Complete Task Manually' })).toBeVisible();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
+
     // Check Roadmap 112-day, All 112 Days CRUD & Gantt view
     await page.goto('/roadmap');
     await expect(page.getByText(/All 112 days \(/)).toBeVisible();
@@ -72,7 +89,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     // Check unified All Study Topics & Tasks section
     await page.goto('/topics');
     await expect(page.getByText('All Study Topics & Tasks')).toBeVisible();
-    await page.getByRole('button', { name: 'Add Study Topic / Task' }).click();
+    await page.getByRole('button', { name: 'Add Study Topic / Task' }).first().click();
     await page.getByPlaceholder('e.g. Revise Redis Pub/Sub & Rate Limiting').fill('E2E Unified Topic Item');
     await page.getByRole('button', { name: 'Add to Roadmap' }).click();
     await expect(page.getByText('E2E Unified Topic Item')).toBeVisible();

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { db } from '@/database/db';
+import { taskRepository } from '@/repositories';
 import type { ActiveTimerState, StudyCategory, StudySession, TimerMode } from '@/types';
 import { createId } from '@/utils/cn';
 import { getTodayInTimezone } from '@/utils/date';
@@ -96,12 +97,19 @@ interface TimerStoreState {
   completionTriggeredToken: string | null;
   hydrate: () => Promise<void>;
   setCustomMinutes: (mins: number) => void;
-  configure: (patch: Partial<Pick<ActiveTimerState, 'mode' | 'category' | 'taskId' | 'notes' | 'targetMs'>>) => Promise<void>;
+  configure: (
+    patch: Partial<
+      Pick<ActiveTimerState, 'mode' | 'category' | 'taskId' | 'notes' | 'targetMs' | 'autoCompleteTask'>
+    >
+  ) => Promise<void>;
   start: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
   reset: () => Promise<void>;
-  stopAndSave: (overrideNotes?: string) => Promise<StudySession | null>;
+  stopAndSave: (
+    overrideNotes?: string,
+    options?: { completedTarget?: boolean }
+  ) => Promise<StudySession | null>;
   checkTargetCompletion: () => Promise<StudySession | null>;
 }
 
@@ -116,6 +124,7 @@ const DEFAULT_TIMER: ActiveTimerState = {
   taskId: null,
   notes: '',
   sessionToken: null,
+  autoCompleteTask: false,
 };
 
 export const useTimerStore = create<TimerStoreState>((set, get) => ({
@@ -192,12 +201,13 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       startedAtMs: null,
       accumulatedMs: 0,
       sessionToken: null,
+      autoCompleteTask: false,
     };
-    set({ timer: next, completionTriggeredToken: null });
     await db.activeTimer.put(next);
+    set({ timer: next, completionTriggeredToken: null });
   },
 
-  stopAndSave: async (overrideNotes) => {
+  stopAndSave: async (overrideNotes, options) => {
     const current = get().timer;
     if (current.status === 'idle' && current.accumulatedMs === 0) return null;
 
@@ -205,6 +215,9 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     const totalMs = computeElapsedMs(current, nowMs);
     const durationMinutes = Math.max(1, Math.round(totalMs / 60_000));
     const token = current.sessionToken;
+    const shouldAutoComplete = Boolean(
+      options?.completedTarget && current.autoCompleteTask && current.taskId
+    );
 
     // Reset timer state first so duplicate calls cannot double-save
     const resetTimer: ActiveTimerState = {
@@ -213,6 +226,7 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       startedAtMs: null,
       accumulatedMs: 0,
       sessionToken: null,
+      autoCompleteTask: false,
     };
     set({ timer: resetTimer, completionTriggeredToken: null });
     await db.activeTimer.put(resetTimer);
@@ -262,6 +276,10 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       }
     });
 
+    if (shouldAutoComplete && linkedTask) {
+      await taskRepository.setTaskStatus(linkedTask.id, 'completed');
+    }
+
     return session;
   },
 
@@ -286,6 +304,6 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       );
     }
 
-    return get().stopAndSave();
+    return get().stopAndSave(undefined, { completedTarget: true });
   },
 }));

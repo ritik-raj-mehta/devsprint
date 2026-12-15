@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -25,9 +25,9 @@ import { STUDY_CATEGORIES } from '@/constants';
 import { db } from '@/database/db';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useRoadmapDays, useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
+import { TaskTimerModal } from '@/components/shared/TaskTimerModal';
 import { routineRepository, taskRepository } from '@/repositories';
 import { useAppStore } from '@/stores/appStore';
-import { useTimerStore } from '@/stores/timerStore';
 import type { StudyCategory, StudyTask, TaskPriority, TaskStatus } from '@/types';
 import { createId } from '@/utils/cn';
 import {
@@ -89,13 +89,11 @@ const PRIORITY_BADGE: Record<TaskPriority, 'default' | 'accent' | 'warning' | 'd
 
 export function DailyPlannerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const settings = useSettings();
   const tasks = useTasks();
   const roadmapDays = useRoadmapDays();
   const sessions = useStudySessions();
   const { addToast } = useAppStore();
-  const timerStore = useTimerStore();
 
   const today = getTodayInTimezone(settings.timezone);
   const paramDate = searchParams.get('date');
@@ -112,6 +110,7 @@ export function DailyPlannerPage() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<StudyTask | null>(null);
+  const [timerLaunchTask, setTimerLaunchTask] = useState<StudyTask | null>(null);
   const [rescheduleTargetDate, setRescheduleTargetDate] = useState(addDaysToDateStr(selectedDate, 1));
   const [moveAllOpen, setMoveAllOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -294,16 +293,8 @@ export function DailyPlannerPage() {
     });
   };
 
-  const handleLaunchTimer = async (task: StudyTask) => {
-    if (timerStore.timer.status === 'idle') {
-      await timerStore.configure({
-        category: task.category,
-        taskId: task.id,
-        mode: 'pomodoro',
-        targetMs: settings.timerPreferences.pomodoroMinutes * 60_000,
-      });
-    }
-    navigate('/timer');
+  const handleLaunchTimer = (task: StudyTask) => {
+    setTimerLaunchTask(task);
   };
 
   return (
@@ -972,6 +963,11 @@ export function DailyPlannerPage() {
         title="Reset Day Progress?"
         description={`This will reset task statuses, subtasks, and routine checkmarks on ${formatDateDisplay(selectedDate, settings.dateFormat)} back to pending.`}
         confirmLabel="Reset Day"
+      />
+
+      <TaskTimerModal
+        task={timerLaunchTask}
+        onClose={() => setTimerLaunchTask(null)}
       />
     </div>
   );

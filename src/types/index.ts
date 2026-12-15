@@ -274,6 +274,7 @@ export interface ActiveTimerState {
   taskId: string | null;
   notes: string;
   sessionToken: string | null; // prevents duplicate saving
+  autoCompleteTask?: boolean;
 }
 
 export type NoteCategory =

@@ -22,6 +22,7 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     await db.delete();
     await db.open();
     await ensureDatabaseSeeded();
+    await useTimerStore.getState().reset();
   });
 
   it('seeds idempotently without overwriting existing completed task progress', async () => {
@@ -269,5 +270,52 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect((await db.tasks.get(t1.id))?.status).toBe('pending');
     expect((await db.tasks.get(t2.id))?.status).toBe('in_progress');
     expect((await db.tasks.get(t3.id))?.status).toBe('completed');
+  });
+
+  it('keeps linked task in_progress when stopped early and auto-completes only when timer finishes', async () => {
+    await taskRepository.setTaskStatus('rm-day-001-dsa', 'in_progress');
+
+    useTimerStore.setState({
+      timer: {
+        id: 'active',
+        status: 'running',
+        mode: 'custom',
+        category: 'DSA',
+        taskId: 'rm-day-001-dsa',
+        startedAtMs: Date.now() - 60_000,
+        accumulatedMs: 0,
+        targetMs: 120_000,
+        notes: '',
+        sessionToken: createId('sess-tok'),
+        autoCompleteTask: true,
+      },
+      completionTriggeredToken: null,
+    });
+
+    const earlySession = await useTimerStore.getState().stopAndSave();
+    expect(earlySession?.durationMinutes).toBe(1);
+    expect((await db.tasks.get('rm-day-001-dsa'))?.status).toBe('in_progress');
+
+    useTimerStore.setState({
+      timer: {
+        id: 'active',
+        status: 'running',
+        mode: 'custom',
+        category: 'DSA',
+        taskId: 'rm-day-001-dsa',
+        startedAtMs: Date.now() - 60_000,
+        accumulatedMs: 0,
+        targetMs: 60_000,
+        notes: '',
+        sessionToken: createId('sess-tok'),
+        autoCompleteTask: true,
+      },
+      completionTriggeredToken: null,
+    });
+
+    const completed = await useTimerStore.getState().checkTargetCompletion();
+    expect(completed?.durationMinutes).toBe(1);
+    expect((await db.tasks.get('rm-day-001-dsa'))?.status).toBe('completed');
+    expect(await db.studySessions.count()).toBe(2);
   });
 });

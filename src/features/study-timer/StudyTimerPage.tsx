@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
+  CheckCircle2,
   Download,
   Pause,
   Play,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { STUDY_CATEGORIES } from '@/constants';
 import { useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
-import { timerRepository } from '@/repositories';
+import { taskRepository, timerRepository } from '@/repositories';
 import { settingsService } from '@/services/settingsService';
 import { useAppStore } from '@/stores/appStore';
 import {
@@ -136,6 +137,9 @@ export function StudyTimerPage() {
     if (saved) {
       addToast({
         title: `Recorded ${saved.durationMinutes}m ${saved.category} session`,
+        description: timer.taskId
+          ? 'Time logged. The linked task was not auto-completed because the timer was stopped early.'
+          : undefined,
         variant: 'success',
       });
     } else {
@@ -144,6 +148,21 @@ export function StudyTimerPage() {
         description: 'Sessions under 15 seconds or break timers are not logged as study time.',
       });
     }
+  };
+
+  const handleCompleteTaskManually = async () => {
+    const taskId = timer.taskId;
+    if (!taskId) return;
+    await taskRepository.setTaskStatus(taskId, 'completed');
+    const saved = await stopAndSave();
+    const taskTitle = tasks.find((t) => t.id === taskId)?.title ?? 'Linked task';
+    addToast({
+      title: `Completed: ${taskTitle}`,
+      description: saved
+        ? `Manually marked Done and recorded ${saved.durationMinutes}m.`
+        : 'Manually marked Done.',
+      variant: 'success',
+    });
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -268,6 +287,19 @@ export function StudyTimerPage() {
                   ? ` · Task: ${tasks.find((t) => t.id === timer.taskId)?.title ?? 'Linked'}`
                   : ''}
               </p>
+              {timer.taskId && timer.mode !== 'short_break' && timer.mode !== 'long_break' && (
+                <div className="mt-2 flex justify-center">
+                  <Badge
+                    variant={
+                      timer.autoCompleteTask && timer.targetMs !== null ? 'success' : 'outline'
+                    }
+                  >
+                    {timer.autoCompleteTask && timer.targetMs !== null
+                      ? 'Auto-completes task when timer reaches 00:00'
+                      : 'Manual task completion'}
+                  </Badge>
+                </div>
+              )}
             </div>
 
             {/* Controls */}
@@ -294,8 +326,18 @@ export function StudyTimerPage() {
                 <>
                   <Button size="lg" variant="primary" onClick={handleStopAndSave}>
                     <Square className="h-4 w-4" />
-                    <span>Stop & Save</span>
+                    <span>Stop &amp; Save</span>
                   </Button>
+                  {timer.taskId && (
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      onClick={() => void handleCompleteTaskManually()}
+                    >
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                      <span>Complete Task Manually</span>
+                    </Button>
+                  )}
                   <Button size="lg" variant="ghost" onClick={reset}>
                     <RotateCcw className="h-4 w-4" />
                     <span>Discard</span>
@@ -351,6 +393,28 @@ export function StudyTimerPage() {
                 </Select>
               </div>
             </div>
+
+            {timer.taskId && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-border bg-bg p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={timer.status !== 'idle' || timer.targetMs === null}
+                  checked={Boolean(timer.autoCompleteTask && timer.targetMs !== null)}
+                  onChange={(e) => void configure({ autoCompleteTask: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-accent"
+                />
+                <div className="space-y-0.5">
+                  <span className="font-medium text-text-primary">
+                    Mark linked task Done automatically when countdown finishes
+                  </span>
+                  <p className="text-text-muted">
+                    {timer.targetMs === null
+                      ? 'Stopwatch mode counts up and requires manual task completion.'
+                      : 'Stopping early only records studied time; you can also click Complete Task Manually anytime.'}
+                  </p>
+                </div>
+              </label>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">

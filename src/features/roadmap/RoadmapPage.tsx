@@ -24,10 +24,10 @@ import {
   useStudySessions,
   useTasks,
 } from '@/hooks/useAppData';
+import { TaskTimerModal } from '@/components/shared/TaskTimerModal';
 import { taskRepository } from '@/repositories';
 import { revisionService } from '@/services/revisionService';
 import { useAppStore } from '@/stores/appStore';
-import { useTimerStore } from '@/stores/timerStore';
 import type { StudyCategory, StudyTask, TaskPriority, TaskStatus } from '@/types';
 import { createId } from '@/utils/cn';
 import { formatDateDisplay, getTodayInTimezone } from '@/utils/date';
@@ -67,7 +67,6 @@ export function RoadmapPage() {
   const dsaProblems = useDsaProblems();
   const projects = useProjects();
   const { addToast } = useAppStore();
-  const timerStore = useTimerStore();
 
   const today = getTodayInTimezone(settings.timezone);
 
@@ -87,6 +86,7 @@ export function RoadmapPage() {
 
   // Edit / Create task modal state
   const [editingTask, setEditingTask] = useState<StudyTask | null>(null);
+  const [timerLaunchTask, setTimerLaunchTask] = useState<StudyTask | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDesc, setNewTaskDesc] = useState('');
@@ -361,16 +361,8 @@ export function RoadmapPage() {
     addToast({ title: 'Task added to roadmap', variant: 'success' });
   };
 
-  const handleLaunchTimer = async (task: StudyTask) => {
-    if (timerStore.timer.status === 'idle') {
-      await timerStore.configure({
-        category: task.category,
-        taskId: task.id,
-        mode: 'pomodoro',
-        targetMs: settings.timerPreferences.pomodoroMinutes * 60_000,
-      });
-    }
-    navigate('/timer');
+  const handleLaunchTimer = (task: StudyTask) => {
+    setTimerLaunchTask(task);
   };
 
   const handleScheduleRevision = async (task: StudyTask) => {
@@ -1349,6 +1341,11 @@ export function RoadmapPage() {
           </div>
         </form>
       </Modal>
+
+      <TaskTimerModal
+        task={timerLaunchTask}
+        onClose={() => setTimerLaunchTask(null)}
+      />
     </div>
   );
 }
