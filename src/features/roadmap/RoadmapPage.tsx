@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { MONTH_DEFINITIONS, STUDY_CATEGORIES } from '@/constants';
 import {
+  useBacklogCutoffDate,
   useDsaProblems,
   useProjects,
   useRoadmapDays,
@@ -31,8 +32,12 @@ import { revisionService } from '@/services/revisionService';
 import { useAppStore } from '@/stores/appStore';
 import type { StudyCategory, StudyTask, TaskPriority, TaskStatus } from '@/types';
 import { createId } from '@/utils/cn';
-import { formatDateDisplay, getTodayInTimezone } from '@/utils/date';
-import { getPlannedMinutesForDate, isDsaProblemCountedAsSolved } from '@/utils/progress';
+import { formatDateDisplay } from '@/utils/date';
+import {
+  getPlannedMinutesForDate,
+  isDsaProblemCountedAsSolved,
+  isTaskBacklogOverdue,
+} from '@/utils/progress';
 import {
   Badge,
   Button,
@@ -69,7 +74,7 @@ export function RoadmapPage() {
   const projects = useProjects();
   const { addToast } = useAppStore();
 
-  const today = getTodayInTimezone(settings.timezone);
+  const { today, backlogCutoffDate } = useBacklogCutoffDate(settings.timezone);
 
   const [viewMode, setViewMode] = useState<RoadmapViewMode>('overview');
   const [statusTab, setStatusTab] = useState<StatusTab>('all');
@@ -142,13 +147,7 @@ export function RoadmapPage() {
     if (statusTab === 'pending' && t.status !== 'pending' && t.status !== 'in_progress') {
       return false;
     }
-    if (
-      statusTab === 'overdue' &&
-      !(
-        t.scheduledDate < today &&
-        (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
-      )
-    ) {
+    if (statusTab === 'overdue' && !isTaskBacklogOverdue(t, backlogCutoffDate)) {
       return false;
     }
     if (
@@ -172,7 +171,7 @@ export function RoadmapPage() {
           (a.dayNumber ?? 999) - (b.dayNumber ?? 999)
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, categoryFilter, priorityFilter, statusTab, searchQuery, today]);
+  }, [tasks, categoryFilter, priorityFilter, statusTab, searchQuery, backlogCutoffDate]);
 
   const filteredDays = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -200,7 +199,7 @@ export function RoadmapPage() {
       return combined.some(matchesTaskFilters);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roadmapDays, tasksByDayNumber, tasksByDate, searchQuery, statusTab, categoryFilter, priorityFilter, today]);
+  }, [roadmapDays, tasksByDayNumber, tasksByDate, searchQuery, statusTab, categoryFilter, priorityFilter, backlogCutoffDate]);
 
   const weekSummaries = useMemo(() => {
     return Array.from({ length: 16 }, (_, idx) => {

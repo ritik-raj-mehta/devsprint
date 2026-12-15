@@ -31,6 +31,7 @@ import {
 } from 'recharts';
 import { CATEGORY_COLORS, MONTH_DEFINITIONS, STUDY_CATEGORIES } from '@/constants';
 import {
+  useBacklogCutoffDate,
   useDsaProblems,
   useHabitLogs,
   useHabits,
@@ -47,7 +48,7 @@ import {
 } from '@/hooks/useAppData';
 import { taskRepository } from '@/repositories';
 import { useAppStore } from '@/stores/appStore';
-import { formatDateDisplay, formatMinutesToHours, getTodayInTimezone } from '@/utils/date';
+import { addDaysToDateStr, formatDateDisplay, formatMinutesToHours } from '@/utils/date';
 import { isHabitScheduledOnDate } from '@/utils/habits';
 import {
   calculateProjectsProgress,
@@ -60,6 +61,7 @@ import {
   getPreparationTimelineState,
   getStudyDistributionByCategory,
   isDsaProblemCountedAsSolved,
+  isTaskBacklogOverdue,
 } from '@/utils/progress';
 import {
   Badge,
@@ -91,7 +93,9 @@ export function DashboardPage() {
   const habitLogs = useHabitLogs();
   const { addToast } = useAppStore();
 
-  const today = getTodayInTimezone(settings.timezone);
+  const { today, backlogCutoffDate, isBeforeBacklogCutoff } = useBacklogCutoffDate(
+    settings.timezone
+  );
   const timeline = getPreparationTimelineState(today, settings);
 
   const roadmapProgress = useMemo(() => calculateRoadmapCompletion(tasks), [tasks]);
@@ -147,16 +151,25 @@ export function DashboardPage() {
     [tasks, today]
   );
 
+  const yesterdayDate = addDaysToDateStr(today, -1);
+  const yesterdayGraceTasks = useMemo(
+    () =>
+      isBeforeBacklogCutoff
+        ? tasks.filter(
+            (t) =>
+              t.scheduledDate === yesterdayDate &&
+              (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
+          )
+        : [],
+    [isBeforeBacklogCutoff, tasks, yesterdayDate]
+  );
+
   const overdueTasks = useMemo(
     () =>
       tasks
-        .filter(
-          (t) =>
-            t.scheduledDate < today &&
-            (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
-        )
+        .filter((t) => isTaskBacklogOverdue(t, backlogCutoffDate))
         .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate)),
-    [tasks, today]
+    [tasks, backlogCutoffDate]
   );
 
   const upcomingRevisions = useMemo(
@@ -461,7 +474,20 @@ export function DashboardPage() {
               <EmptyState
                 icon={<CheckCircle2 className="h-5 w-5 text-emerald-500" />}
                 title="Zero overdue tasks"
-                description="You have no backlog of unfinished past tasks."
+                description={
+                  yesterdayGraceTasks.length > 0
+                    ? `${yesterdayGraceTasks.length} task${yesterdayGraceTasks.length === 1 ? '' : 's'} from yesterday stay in grace until 6:00 AM before entering backlog.`
+                    : 'You have no backlog of unfinished past tasks.'
+                }
+                action={
+                  yesterdayGraceTasks.length > 0 ? (
+                    <Link to={`/today?date=${yesterdayDate}`}>
+                      <Button size="sm" variant="outline">
+                        Open Yesterday&apos;s Tasks
+                      </Button>
+                    </Link>
+                  ) : undefined
+                }
               />
             ) : (
               overdueTasks.slice(0, 5).map((task) => (

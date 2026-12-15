@@ -3,7 +3,7 @@ import { db, withMutationTrackingSuppressed } from '@/database/db';
 import { taskRepository } from '@/repositories';
 import type { ActiveTimerState, StudyCategory, StudySession, TimerMode } from '@/types';
 import { createId } from '@/utils/cn';
-import { getTodayInTimezone } from '@/utils/date';
+import { resolveAttributionDateForTask } from '@/utils/date';
 
 const savedTokens = new Set<string>();
 
@@ -265,13 +265,17 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     }
 
     const settings = await db.settings.get('default');
-    const today = getTodayInTimezone(settings?.timezone ?? 'Asia/Kolkata');
     const linkedTask = current.taskId ? await db.tasks.get(current.taskId) : undefined;
+    const sessionDate = resolveAttributionDateForTask(
+      linkedTask?.scheduledDate,
+      settings?.timezone ?? 'Asia/Kolkata',
+      new Date(nowMs)
+    );
     const category: StudyCategory = linkedTask?.category ?? current.category;
 
     const session: StudySession = {
       id: createId('sess'),
-      date: today,
+      date: sessionDate,
       category,
       durationMinutes,
       startedAt: new Date(nowMs - totalMs).toISOString(),

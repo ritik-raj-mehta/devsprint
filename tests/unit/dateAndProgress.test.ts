@@ -12,12 +12,15 @@ import {
   diffCalendarDays,
   formatDateDisplay,
   formatTimeDisplay,
+  getBacklogCutoffDate,
   isWeekendDate,
+  resolveAttributionDateForTask,
 } from '@/utils/date';
 import {
   calculateStudyStreaks,
   calculateTotalPlannedHours,
   getPreparationTimelineState,
+  isTaskBacklogOverdue,
 } from '@/utils/progress';
 
 describe('Date utilities & Preparation timeline', () => {
@@ -137,72 +140,82 @@ describe('Date utilities & Preparation timeline', () => {
     expect(streaks.longestStreak).toBe(3);
   });
 
-  it('credits task completion streaks to the actual completion date in user timezone rather than scheduledDate', () => {
-    const streaks = calculateStudyStreaks(
-      [],
-      [
-        {
-          id: 't-mon',
-          dayNumber: 1,
-          scheduledDate: '2026-12-14',
-          originalDate: '2026-12-14',
-          title: 'Monday Task Completed Late',
-          description: '',
-          subtopics: [],
-          category: 'DSA',
-          priority: 'high',
-          status: 'completed',
-          estimatedMinutes: 60,
-          actualMinutes: 0,
-          notes: '',
-          resourceUrls: [],
-          subtasks: [],
-          linkedSyllabusIds: [],
-          isCustom: false,
-          createdAt: '2026-12-14T00:00:00.000Z',
-          updatedAt: '2026-12-15T10:00:00.000Z',
-          // 2026-12-14T20:00Z is 2026-12-15 01:30 AM in Asia/Kolkata
-          completedAt: '2026-12-14T20:00:00.000Z',
-        },
-      ],
-      '2026-12-15',
-      'Asia/Kolkata'
-    );
-    expect(streaks.currentStreak).toBe(1);
-    expect(streaks.longestStreak).toBe(1);
+  it('uses a 6:00 AM backlog cutoff and attributes 12:00 AM–5:59 AM work by task scheduledDate', () => {
+    // At 05:59 AM Tuesday (IST), Monday (2026-12-14) is NOT in backlog yet; Sunday (2026-12-13) IS
+    const before6am = '2026-12-15T05:59:00+05:30';
+    const cutoffBefore6 = getBacklogCutoffDate('Asia/Kolkata', before6am);
+    expect(cutoffBefore6).toBe('2026-12-14');
 
-    // If evaluated on 2026-12-14 alone, Monday should not get credited because task was finished on Dec 15
-    const mondayCheck = calculateStudyStreaks(
+    const mondayTask = {
+      id: 't-mon',
+      dayNumber: 1,
+      scheduledDate: '2026-12-14',
+      originalDate: '2026-12-14',
+      title: 'Monday Task',
+      description: '',
+      subtopics: [],
+      category: 'DSA' as const,
+      priority: 'high' as const,
+      status: 'pending' as const,
+      estimatedMinutes: 60,
+      actualMinutes: 0,
+      notes: '',
+      resourceUrls: [],
+      subtasks: [],
+      linkedSyllabusIds: [],
+      isCustom: false,
+      createdAt: '2026-12-14T00:00:00.000Z',
+      updatedAt: '2026-12-14T00:00:00.000Z',
+      completedAt: null,
+    };
+    const sundayTask = { ...mondayTask, id: 't-sun', scheduledDate: '2026-12-13' };
+    expect(isTaskBacklogOverdue(mondayTask, cutoffBefore6)).toBe(false);
+    expect(isTaskBacklogOverdue(sundayTask, cutoffBefore6)).toBe(true);
+
+    // At 06:00 AM Tuesday (IST), Monday moves into backlog
+    const at6am = '2026-12-15T06:00:00+05:30';
+    const cutoffAt6 = getBacklogCutoffDate('Asia/Kolkata', at6am);
+    expect(cutoffAt6).toBe('2026-12-15');
+    expect(isTaskBacklogOverdue(mondayTask, cutoffAt6)).toBe(true);
+
+    // Study/completion at 01:30 AM Tuesday (IST):
+    // - Monday's task credits Monday (2026-12-14)
+    // - Tuesday's task credits Tuesday (2026-12-15)
+    const lateMondayIso = '2026-12-14T20:00:00.000Z'; // 01:30 AM IST on Tue 2026-12-15
+    expect(resolveAttributionDateForTask('2026-12-14', 'Asia/Kolkata', lateMondayIso)).toBe('2026-12-14');
+    expect(resolveAttributionDateForTask('2026-12-15', 'Asia/Kolkata', lateMondayIso)).toBe('2026-12-15');
+
+    // Study/completion at 10:00 AM Tuesday (after 6:00 AM): Monday's backlogged task credits Tuesday
+    const tuesdayMorningIso = '2026-12-15T04:30:00.000Z'; // 10:00 AM IST on Tue 2026-12-15
+    expect(resolveAttributionDateForTask('2026-12-14', 'Asia/Kolkata', tuesdayMorningIso)).toBe('2026-12-15');
+
+    // Streak verification:
+    // 1) Monday task finished at 01:30 AM Tuesday counts for Monday (2026-12-14)
+    const pre6Streaks = calculateStudyStreaks(
       [],
-      [
-        {
-          id: 't-mon',
-          dayNumber: 1,
-          scheduledDate: '2026-12-14',
-          originalDate: '2026-12-14',
-          title: 'Monday Task Completed Late',
-          description: '',
-          subtopics: [],
-          category: 'DSA',
-          priority: 'high',
-          status: 'completed',
-          estimatedMinutes: 60,
-          actualMinutes: 0,
-          notes: '',
-          resourceUrls: [],
-          subtasks: [],
-          linkedSyllabusIds: [],
-          isCustom: false,
-          createdAt: '2026-12-14T00:00:00.000Z',
-          updatedAt: '2026-12-15T10:00:00.000Z',
-          completedAt: '2026-12-14T20:00:00.000Z',
-        },
-      ],
+      [{ ...mondayTask, status: 'completed', completedAt: lateMondayIso }],
       '2026-12-14',
       'Asia/Kolkata'
     );
-    expect(mondayCheck.currentStreak).toBe(0);
-    expect(mondayCheck.longestStreak).toBe(1);
+    expect(pre6Streaks.currentStreak).toBe(1);
+
+    // 2) Monday task finished at 10:00 AM Tuesday counts for Tuesday (2026-12-15), not Monday
+    const post6OnMonday = calculateStudyStreaks(
+      [],
+      [{ ...mondayTask, status: 'completed', completedAt: tuesdayMorningIso }],
+      '2026-12-14',
+      'Asia/Kolkata'
+    );
+    expect(post6OnMonday.currentStreak).toBe(0);
+    expect(post6OnMonday.longestStreak).toBe(1);
+
+    const post6OnTuesday = calculateStudyStreaks(
+      [],
+      [{ ...mondayTask, status: 'completed', completedAt: tuesdayMorningIso }],
+      '2026-12-15',
+      'Asia/Kolkata'
+    );
+    expect(post6OnTuesday.currentStreak).toBe(1);
   });
 });
 

@@ -11,9 +11,9 @@ import type {
 import {
   addDaysToDateStr,
   diffCalendarDays,
-  formatTimestampInTimezone,
   isValidISODate,
   isWeekendDate,
+  resolveAttributionDateForTask,
 } from './date';
 
 export interface PreparationTimelineState {
@@ -81,6 +81,13 @@ export function isDsaProblemCountedAsSolved(problem: DsaProblem): boolean {
   );
 }
 
+export function isTaskBacklogOverdue(task: StudyTask, backlogCutoffDate: string): boolean {
+  return (
+    task.scheduledDate < backlogCutoffDate &&
+    (task.status === 'pending' || task.status === 'in_progress' || task.status === 'postponed')
+  );
+}
+
 export function calculateStudyStreaks(
   sessions: StudySession[],
   tasks: StudyTask[],
@@ -95,7 +102,7 @@ export function calculateStudyStreaks(
     if (t.status === 'completed' && t.completedAt) {
       const completedDate = isValidISODate(t.completedAt)
         ? t.completedAt
-        : formatTimestampInTimezone(t.completedAt, timezone);
+        : resolveAttributionDateForTask(t.scheduledDate, timezone, t.completedAt);
       if (isValidISODate(completedDate)) {
         activeDates.add(completedDate);
       }

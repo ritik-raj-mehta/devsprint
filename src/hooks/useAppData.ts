@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '@/constants';
 import { db } from '@/database/db';
+import { getBacklogCutoffDate, getTodayInTimezone } from '@/utils/date';
 import { useLiveQuery } from './useLiveQuery';
 
 export function useSettings() {
@@ -77,4 +79,34 @@ export function useHabits() {
 
 export function useHabitLogs() {
   return useLiveQuery(() => db.habitLogs.toArray(), []) ?? [];
+}
+
+export function useBacklogCutoffDate(timezone: string): {
+  today: string;
+  backlogCutoffDate: string;
+  isBeforeBacklogCutoff: boolean;
+} {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const refresh = () => setNowMs(Date.now());
+    const id = setInterval(refresh, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
+  const dt = new Date(nowMs);
+  const today = getTodayInTimezone(timezone);
+  const backlogCutoffDate = getBacklogCutoffDate(timezone, dt);
+  return {
+    today,
+    backlogCutoffDate,
+    isBeforeBacklogCutoff: backlogCutoffDate < today,
+  };
 }

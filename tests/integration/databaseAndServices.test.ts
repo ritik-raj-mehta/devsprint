@@ -386,4 +386,53 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect(useTimerStore.getState().timer.taskId).toBe('rm-day-001-dsa');
     unsub();
   });
+
+  it('attributes timer sessions before 6:00 AM to Monday for Monday tasks and Tuesday for Tuesday tasks', async () => {
+    // 2026-12-14T20:00:00.000Z = 01:30 AM IST on Tuesday 2026-12-15
+    const lateNightMs = new Date('2026-12-14T20:00:00.000Z').getTime();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(lateNightMs);
+    try {
+      // 1) Monday task ('rm-day-001-dsa', scheduledDate 2026-12-14) finished at 01:30 AM Tue -> recorded on Monday 2026-12-14
+      useTimerStore.setState({
+        timer: {
+          id: 'active',
+          status: 'running',
+          mode: 'custom',
+          category: 'DSA',
+          taskId: 'rm-day-001-dsa',
+          startedAtMs: lateNightMs - 60_000,
+          accumulatedMs: 0,
+          targetMs: 120_000,
+          notes: '',
+          sessionToken: createId('sess-tok'),
+          autoCompleteTask: false,
+        },
+        completionTriggeredToken: null,
+      });
+      const monSession = await useTimerStore.getState().stopAndSave();
+      expect(monSession?.date).toBe('2026-12-14');
+
+      // 2) Tuesday task ('rm-day-002-dsa', scheduledDate 2026-12-15) finished at 01:30 AM Tue -> recorded on Tuesday 2026-12-15
+      useTimerStore.setState({
+        timer: {
+          id: 'active',
+          status: 'running',
+          mode: 'custom',
+          category: 'DSA',
+          taskId: 'rm-day-002-dsa',
+          startedAtMs: lateNightMs - 60_000,
+          accumulatedMs: 0,
+          targetMs: 120_000,
+          notes: '',
+          sessionToken: createId('sess-tok'),
+          autoCompleteTask: false,
+        },
+        completionTriggeredToken: null,
+      });
+      const tueSession = await useTimerStore.getState().stopAndSave();
+      expect(tueSession?.date).toBe('2026-12-15');
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

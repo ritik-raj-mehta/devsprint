@@ -24,7 +24,13 @@ import {
 import { STUDY_CATEGORIES } from '@/constants';
 import { db } from '@/database/db';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
-import { useRoadmapDays, useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
+import {
+  useBacklogCutoffDate,
+  useRoadmapDays,
+  useSettings,
+  useStudySessions,
+  useTasks,
+} from '@/hooks/useAppData';
 import { PostponeTaskModal } from '@/components/shared/PostponeTaskModal';
 import { TaskTimerModal } from '@/components/shared/TaskTimerModal';
 import { routineRepository, taskRepository } from '@/repositories';
@@ -38,11 +44,10 @@ import {
   formatReadableDate,
   formatTimeDisplay,
   getDayOfWeekIndex,
-  getTodayInTimezone,
   isValidISODate,
   isWeekendDate,
 } from '@/utils/date';
-import { getPlannedMinutesForDate } from '@/utils/progress';
+import { getPlannedMinutesForDate, isTaskBacklogOverdue } from '@/utils/progress';
 import {
   Badge,
   Button,
@@ -96,7 +101,10 @@ export function DailyPlannerPage() {
   const sessions = useStudySessions();
   const { addToast } = useAppStore();
 
-  const today = getTodayInTimezone(settings.timezone);
+  const { today, backlogCutoffDate, isBeforeBacklogCutoff } = useBacklogCutoffDate(
+    settings.timezone
+  );
+  const yesterdayDate = addDaysToDateStr(today, -1);
   const paramDate = searchParams.get('date');
   const selectedDate = paramDate && isValidISODate(paramDate) ? paramDate : today;
 
@@ -130,14 +138,21 @@ export function DailyPlannerPage() {
     [tasks, selectedDate]
   );
 
-  const overdueTasks = useMemo(
+  const yesterdayGraceTasks = useMemo(
     () =>
-      tasks.filter(
-        (t) =>
-          t.scheduledDate < today &&
-          (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
-      ),
-    [tasks, today]
+      isBeforeBacklogCutoff
+        ? tasks.filter(
+            (t) =>
+              t.scheduledDate === yesterdayDate &&
+              (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed')
+          )
+        : [],
+    [isBeforeBacklogCutoff, tasks, yesterdayDate]
+  );
+
+  const overdueTasks = useMemo(
+    () => tasks.filter((t) => isTaskBacklogOverdue(t, backlogCutoffDate)),
+    [tasks, backlogCutoffDate]
   );
 
   const daySessions = useMemo(
@@ -587,6 +602,51 @@ export function DailyPlannerPage() {
                 );
               })}
             </div>
+          )}
+
+          {/* Grace Period Banner (12:00 AM – 5:59 AM before yesterday flips to backlog) */}
+          {selectedDate === today && yesterdayGraceTasks.length > 0 && (
+            <Card className="border-amber-500/30 bg-amber-500/5">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-amber-400">
+                  <Clock className="h-4 w-4" />
+                  Still Open from Yesterday ({yesterdayGraceTasks.length} · Grace until 6:00 AM)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {yesterdayGraceTasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg p-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-text-primary truncate">{t.title}</p>
+                      <p className="text-text-muted">
+                        Scheduled {formatDateDisplay(t.scheduledDate, settings.dateFormat)} ·
+                        Completing before 6:00 AM credits yesterday
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleLaunchTimer(t)}
+                      >
+                        <Play className="h-3 w-3 text-accent" />
+                        <span>Timer</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleStatusChange(t, 'completed')}
+                      >
+                        Done
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
           )}
 
           {/* Overdue Queue */}

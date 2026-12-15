@@ -96,8 +96,72 @@ export function formatTimestampInTimezone(
   return `${y}-${m}-${d}`;
 }
 
+export const BACKLOG_CUTOFF_HOUR = 6;
+
+export function getHourInTimezone(
+  dateInput: Date | string = new Date(),
+  timezone = 'Asia/Kolkata'
+): number {
+  const dt = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(dt.getTime())) return 0;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+    const hourPart = formatter.formatToParts(dt).find((p) => p.type === 'hour')?.value;
+    if (hourPart !== undefined) {
+      const parsed = Number(hourPart);
+      if (!Number.isNaN(parsed)) return parsed % 24;
+    }
+  } catch {
+    // Fallback to local hour if timezone string is invalid
+  }
+  return dt.getHours();
+}
+
 export function getTodayInTimezone(timezone = 'Asia/Kolkata'): string {
   return formatTimestampInTimezone(new Date(), timezone);
+}
+
+/**
+ * Unfinished tasks from yesterday remain out of backlog until 6:00 AM in the user's timezone.
+ * Before 06:00, the backlog cutoff date is yesterday (so yesterday's tasks are not overdue yet);
+ * from 06:00 onward, it becomes today.
+ */
+export function getBacklogCutoffDate(
+  timezone = 'Asia/Kolkata',
+  nowInput: Date | string = new Date(),
+  cutoffHour = BACKLOG_CUTOFF_HOUR
+): string {
+  const today = formatTimestampInTimezone(nowInput, timezone);
+  if (!today) return '';
+  const hour = getHourInTimezone(nowInput, timezone);
+  return hour < cutoffHour ? addDaysToDateStr(today, -1) : today;
+}
+
+/**
+ * Attributes study hours and task completion streaks:
+ * - If working on yesterday's task between 12:00 AM and 5:59 AM, credits yesterday.
+ * - If working on today's task (or anything after 6:00 AM), credits today's calendar date.
+ */
+export function resolveAttributionDateForTask(
+  taskScheduledDate: string | null | undefined,
+  timezone = 'Asia/Kolkata',
+  timestampInput: Date | string = new Date(),
+  cutoffHour = BACKLOG_CUTOFF_HOUR
+): string {
+  const calendarDate = formatTimestampInTimezone(timestampInput, timezone);
+  if (!calendarDate) return '';
+  const hour = getHourInTimezone(timestampInput, timezone);
+  if (hour < cutoffHour && taskScheduledDate) {
+    const yesterday = addDaysToDateStr(calendarDate, -1);
+    if (taskScheduledDate === yesterday) {
+      return yesterday;
+    }
+  }
+  return calendarDate;
 }
 
 export function formatDateDisplay(

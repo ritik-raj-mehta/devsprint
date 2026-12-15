@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import {
+  useBacklogCutoffDate,
   useJobApplications,
   useMockInterviews,
   useProjects,
@@ -14,10 +15,10 @@ import {
   addDaysToDateStr,
   formatDateDisplay,
   getMonthCalendarCells,
-  getTodayInTimezone,
   getWeekDatesContaining,
 } from '@/utils/date';
 import { buildIcsContent, downloadFile, tasksToIcsEvents } from '@/utils/export';
+import { isTaskBacklogOverdue } from '@/utils/progress';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 
 const MONTH_LABELS = [
@@ -45,7 +46,7 @@ export function CalendarPage() {
   const mockInterviews = useMockInterviews();
   const jobs = useJobApplications();
 
-  const today = getTodayInTimezone(settings.timezone);
+  const { today, backlogCutoffDate } = useBacklogCutoffDate(settings.timezone);
   const [view, setView] = useState<'month' | 'week'>('month');
   const [cursorDate, setCursorDate] = useState(
     today >= settings.startDate && today <= settings.endDate ? today : settings.startDate
@@ -100,7 +101,7 @@ export function CalendarPage() {
       const e = ensure(t.scheduledDate);
       e.planned += 1;
       if (t.status === 'completed') e.completed += 1;
-      else if (t.scheduledDate < today && t.status !== 'skipped') e.overdue += 1;
+      else if (isTaskBacklogOverdue(t, backlogCutoffDate)) e.overdue += 1;
     }
 
     for (const s of sessions) {
@@ -124,7 +125,7 @@ export function CalendarPage() {
     }
 
     return map;
-  }, [tasks, sessions, revisions, mockInterviews, jobs, projects, today]);
+  }, [tasks, sessions, revisions, mockInterviews, jobs, projects, backlogCutoffDate]);
 
   const stepPeriod = (dir: -1 | 1) => {
     if (view === 'week') {

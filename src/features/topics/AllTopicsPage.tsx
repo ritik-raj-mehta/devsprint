@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { STUDY_CATEGORIES } from '@/constants';
 import {
+  useBacklogCutoffDate,
   useDsaProblems,
   useDsaTopics,
   useProjects,
@@ -25,8 +26,8 @@ import { projectRepository, syllabusRepository, taskRepository } from '@/reposit
 import { useAppStore } from '@/stores/appStore';
 import type { StudyCategory, TaskPriority } from '@/types';
 import { createId } from '@/utils/cn';
-import { formatDateDisplay, getTodayInTimezone } from '@/utils/date';
-import { isDsaProblemCountedAsSolved } from '@/utils/progress';
+import { formatDateDisplay } from '@/utils/date';
+import { isDsaProblemCountedAsSolved, isTaskBacklogOverdue } from '@/utils/progress';
 import {
   Badge,
   Button,
@@ -72,7 +73,7 @@ export function AllTopicsPage() {
   const projectTasks = useProjectTasks();
   const { addToast } = useAppStore();
 
-  const today = getTodayInTimezone(settings.timezone);
+  const { today, backlogCutoffDate } = useBacklogCutoffDate(settings.timezone);
 
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
@@ -106,9 +107,7 @@ export function AllTopicsPage() {
 
     // 1. Roadmap + Custom Study Tasks
     for (const t of tasks) {
-      const isOverdue =
-        t.scheduledDate < today &&
-        (t.status === 'pending' || t.status === 'in_progress' || t.status === 'postponed');
+      const isOverdue = isTaskBacklogOverdue(t, backlogCutoffDate);
       list.push({
         key: `task-${t.id}`,
         source: t.isCustom ? 'custom' : 'roadmap',
@@ -213,7 +212,7 @@ export function AllTopicsPage() {
     }
 
     return list;
-  }, [tasks, syllabusTopics, dsaTopics, dsaProblems, projectTasks, projectNameMap, dsaTopicMap, today, settings.dateFormat]);
+  }, [tasks, syllabusTopics, dsaTopics, dsaProblems, projectTasks, projectNameMap, dsaTopicMap, today, backlogCutoffDate, settings.dateFormat]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
