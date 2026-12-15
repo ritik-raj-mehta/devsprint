@@ -59,6 +59,21 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await expect(status2).toHaveValue('in_progress');
     await expect(status1).toHaveValue('pending');
 
+    // Selecting Postponed prompts for a target date and moves the task off that day as Pending
+    await status2.selectOption('postponed');
+    await expect(page.getByRole('heading', { name: 'Postpone & Reschedule Task' })).toBeVisible();
+    await page.getByLabel('Move to Date').fill('2026-12-16');
+    await page.getByRole('button', { name: 'Move to 16-12-2026' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'E2E Test Persistence Task' })
+    ).toBeHidden();
+    await page.goto('/today?date=2026-12-16');
+    await expect(
+      page.getByRole('heading', { name: 'E2E Test Persistence Task' })
+    ).toBeVisible();
+    await expect(page.getByLabel('Status for E2E Test Persistence Task')).toHaveValue('pending');
+    await page.goto('/today?date=2026-12-14');
+
     // Launch task timer modal from Play button, configure duration, open/pause, and discard cleanly
     await page.getByRole('button', { name: 'Start timer' }).first().click();
     await expect(page.getByRole('heading', { name: 'Start Task Timer' })).toBeVisible();

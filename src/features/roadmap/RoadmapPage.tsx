@@ -24,6 +24,7 @@ import {
   useStudySessions,
   useTasks,
 } from '@/hooks/useAppData';
+import { PostponeTaskModal } from '@/components/shared/PostponeTaskModal';
 import { TaskTimerModal } from '@/components/shared/TaskTimerModal';
 import { taskRepository } from '@/repositories';
 import { revisionService } from '@/services/revisionService';
@@ -87,6 +88,7 @@ export function RoadmapPage() {
   // Edit / Create task modal state
   const [editingTask, setEditingTask] = useState<StudyTask | null>(null);
   const [timerLaunchTask, setTimerLaunchTask] = useState<StudyTask | null>(null);
+  const [postponeTask, setPostponeTask] = useState<StudyTask | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDesc, setNewTaskDesc] = useState('');
@@ -280,6 +282,10 @@ export function RoadmapPage() {
   }, [weekSummaries, today]);
 
   const handleTaskStatusChange = async (task: StudyTask, nextStatus: TaskStatus) => {
+    if (nextStatus === 'postponed' && task.status !== 'postponed') {
+      setPostponeTask(task);
+      return;
+    }
     const prev = task.status;
     await taskRepository.setTaskStatus(task.id, nextStatus);
     if (nextStatus === 'completed' && prev !== 'completed') {
@@ -1345,6 +1351,13 @@ export function RoadmapPage() {
       <TaskTimerModal
         task={timerLaunchTask}
         onClose={() => setTimerLaunchTask(null)}
+      />
+
+      <PostponeTaskModal
+        task={postponeTask}
+        today={today}
+        dateFormat={settings.dateFormat}
+        onClose={() => setPostponeTask(null)}
       />
     </div>
   );

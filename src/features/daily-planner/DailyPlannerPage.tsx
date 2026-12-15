@@ -25,6 +25,7 @@ import { STUDY_CATEGORIES } from '@/constants';
 import { db } from '@/database/db';
 import { useLiveQuery } from '@/hooks/useLiveQuery';
 import { useRoadmapDays, useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
+import { PostponeTaskModal } from '@/components/shared/PostponeTaskModal';
 import { TaskTimerModal } from '@/components/shared/TaskTimerModal';
 import { routineRepository, taskRepository } from '@/repositories';
 import { useAppStore } from '@/stores/appStore';
@@ -111,6 +112,7 @@ export function DailyPlannerPage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<StudyTask | null>(null);
   const [timerLaunchTask, setTimerLaunchTask] = useState<StudyTask | null>(null);
+  const [postponeTask, setPostponeTask] = useState<StudyTask | null>(null);
   const [rescheduleTargetDate, setRescheduleTargetDate] = useState(addDaysToDateStr(selectedDate, 1));
   const [moveAllOpen, setMoveAllOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -232,6 +234,10 @@ export function DailyPlannerPage() {
   });
 
   const handleStatusChange = async (task: StudyTask, nextStatus: TaskStatus) => {
+    if (nextStatus === 'postponed' && task.status !== 'postponed') {
+      setPostponeTask(task);
+      return;
+    }
     const prevStatus = task.status;
     await taskRepository.setTaskStatus(task.id, nextStatus);
     if (nextStatus === 'completed' && prevStatus !== 'completed') {
@@ -966,6 +972,13 @@ export function DailyPlannerPage() {
       <TaskTimerModal
         task={timerLaunchTask}
         onClose={() => setTimerLaunchTask(null)}
+      />
+
+      <PostponeTaskModal
+        task={postponeTask}
+        today={today}
+        dateFormat={settings.dateFormat}
+        onClose={() => setPostponeTask(null)}
       />
     </div>
   );
