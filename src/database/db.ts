@@ -172,6 +172,7 @@ function attachSyncMutationHooks(database: DevSprintDB): void {
     database.projects,
     database.projectTasks,
     database.studySessions,
+    database.activeTimer,
     database.notes,
     database.resources,
     database.interviewQuestions,

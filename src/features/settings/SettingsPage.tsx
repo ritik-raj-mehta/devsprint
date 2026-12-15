@@ -40,6 +40,7 @@ import {
 } from '@/services/gistSyncService';
 import { settingsService } from '@/services/settingsService';
 import { useAppStore } from '@/stores/appStore';
+import { useTimerStore } from '@/stores/timerStore';
 import type {
   AccentColor,
   DateFormatOption,
@@ -167,6 +168,7 @@ export function SettingsPage() {
     if (!preview?.valid || !preview.payload) return;
     if (importMode === 'replace' && !replaceConfirmed) return;
     await backupService.importBackup(preview.payload, importMode);
+    await useTimerStore.getState().hydrate();
     setPreview(null);
     addToast({
       title: `Backup imported (${importMode})`,

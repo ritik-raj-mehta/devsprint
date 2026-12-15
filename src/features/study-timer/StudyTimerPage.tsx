@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  CloudDownload,
   Download,
   Pause,
   Play,
@@ -17,6 +18,7 @@ import {
 import { STUDY_CATEGORIES } from '@/constants';
 import { useSettings, useStudySessions, useTasks } from '@/hooks/useAppData';
 import { taskRepository, timerRepository } from '@/repositories';
+import { gistSyncService, loadGistConfig } from '@/services/gistSyncService';
 import { settingsService } from '@/services/settingsService';
 import { useAppStore } from '@/stores/appStore';
 import {
@@ -67,6 +69,7 @@ export function StudyTimerPage() {
     timer,
     customMinutes,
     setCustomMinutes,
+    hydrate,
     configure,
     start,
     pause,
@@ -76,6 +79,7 @@ export function StudyTimerPage() {
   } = useTimerStore();
 
   const [, setTick] = useState(0);
+  const [checkingCloudTimer, setCheckingCloudTimer] = useState(false);
   const today = getTodayInTimezone(settings.timezone);
 
   const [manualOpen, setManualOpen] = useState(false);
@@ -237,6 +241,35 @@ export function StudyTimerPage() {
     });
   };
 
+  const hasCloudSync = Boolean(loadGistConfig().token.trim());
+
+  const handleSyncCloudTimer = async () => {
+    setCheckingCloudTimer(true);
+    try {
+      const res = await gistSyncService.syncNow();
+      if (res.direction === 'pulled') {
+        await hydrate();
+        addToast({
+          title: 'Synced latest timer & tasks from cloud',
+          variant: 'success',
+        });
+      } else {
+        addToast({
+          title: 'Cloud timer is up to date',
+          variant: 'success',
+        });
+      }
+    } catch (err) {
+      addToast({
+        title: 'Cloud sync failed',
+        description: err instanceof Error ? err.message : 'Check Settings → Cloud Sync',
+        variant: 'error',
+      });
+    } finally {
+      setCheckingCloudTimer(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -244,6 +277,17 @@ export function StudyTimerPage() {
         subtitle={`Today's recorded focus: ${formatMinutesToHours(todayMinutes)} · Timestamp-accurate across page & tab switches`}
         actions={
           <>
+            {hasCloudSync && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleSyncCloudTimer()}
+                disabled={checkingCloudTimer}
+              >
+                <CloudDownload className="h-3.5 w-3.5 text-accent" />
+                <span>{checkingCloudTimer ? 'Syncing...' : 'Sync Cloud Timer'}</span>
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

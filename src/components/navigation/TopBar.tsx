@@ -108,8 +108,13 @@ export function TopBar() {
             onClick={async () => {
               setSyncingCloud(true);
               try {
-                await gistSyncService.pushToGist(loadGistConfig());
-                addToast({ title: 'Synced to GitHub Gist', variant: 'success' });
+                const res = await gistSyncService.syncNow();
+                if (res.direction === 'pulled') {
+                  await useTimerStore.getState().hydrate();
+                  addToast({ title: 'Synced latest data from cloud', variant: 'success' });
+                } else {
+                  addToast({ title: 'Synced to GitHub Gist', variant: 'success' });
+                }
               } catch (err) {
                 addToast({
                   title: 'Cloud sync failed',
@@ -120,7 +125,7 @@ export function TopBar() {
                 setSyncingCloud(false);
               }
             }}
-            title="Push local progress to Private GitHub Gist"
+            title="Sync progress and active timer with Private GitHub Gist"
             aria-label="Sync to cloud"
           >
             <CloudUpload className="h-4 w-4 text-accent" />

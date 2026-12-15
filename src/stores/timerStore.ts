@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { db } from '@/database/db';
+import { db, withMutationTrackingSuppressed } from '@/database/db';
 import { taskRepository } from '@/repositories';
 import type { ActiveTimerState, StudyCategory, StudySession, TimerMode } from '@/types';
 import { createId } from '@/utils/cn';
@@ -136,10 +136,19 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
   hydrate: async () => {
     const stored = await db.activeTimer.get('active');
     if (stored) {
-      set({ timer: stored, initialized: true });
+      const syncedCustom =
+        stored.mode === 'custom' && stored.targetMs !== null
+          ? Math.max(1, Math.min(360, Math.round(stored.targetMs / 60_000)))
+          : undefined;
+      set((state) => ({
+        timer: stored,
+        initialized: true,
+        customMinutes: syncedCustom ?? state.customMinutes,
+        completionTriggeredToken: stored.status === 'idle' ? null : state.completionTriggeredToken,
+      }));
     } else {
-      await db.activeTimer.put(DEFAULT_TIMER);
-      set({ timer: DEFAULT_TIMER, initialized: true });
+      await withMutationTrackingSuppressed(() => db.activeTimer.put(DEFAULT_TIMER));
+      set({ timer: DEFAULT_TIMER, initialized: true, completionTriggeredToken: null });
     }
   },
 
@@ -244,7 +253,16 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     if (token && savedTokens.has(token)) {
       return null;
     }
-    if (token) savedTokens.add(token);
+    if (token) {
+      const syncedDuplicate = await db.studySessions
+        .filter((s) => s.sessionToken === token)
+        .first();
+      if (syncedDuplicate) {
+        savedTokens.add(token);
+        return null;
+      }
+      savedTokens.add(token);
+    }
 
     const settings = await db.settings.get('default');
     const today = getTodayInTimezone(settings?.timezone ?? 'Asia/Kolkata');
@@ -263,6 +281,7 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       taskTitle: linkedTask?.title ?? null,
       notes: overrideNotes ?? current.notes,
       isManual: false,
+      sessionToken: token,
       createdAt: new Date().toISOString(),
     };
 

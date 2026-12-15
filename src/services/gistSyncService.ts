@@ -314,7 +314,7 @@ export const gistSyncService = {
     if (!cfg.autoPullOnLoad || !cfg.token.trim()) return { updated: false };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return { updated: false };
     const nowMs = Date.now();
-    if (!force && nowMs - lastAutoPullCheckMs < 30_000) return { updated: false };
+    if (!force && nowMs - lastAutoPullCheckMs < 10_000) return { updated: false };
     if (pullInFlight || pushInFlight) return { updated: false };
 
     pullInFlight = true;
@@ -370,5 +370,18 @@ export const gistSyncService = {
     } finally {
       pushInFlight = false;
     }
+  },
+
+  async syncNow(): Promise<{ direction: 'pulled' | 'pushed' }> {
+    const cfg = loadGistConfig();
+    if (!cfg.token.trim()) {
+      throw new Error('Configure Cloud Sync in Settings first.');
+    }
+    const pulled = await this.pullAndMergeIfNewer(true);
+    if (pulled.updated) {
+      return { direction: 'pulled' };
+    }
+    await this.pushToGist(cfg);
+    return { direction: 'pushed' };
   },
 };

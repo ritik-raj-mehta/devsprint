@@ -318,4 +318,72 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect((await db.tasks.get('rm-day-001-dsa'))?.status).toBe('completed');
     expect(await db.studySessions.count()).toBe(2);
   });
+
+  it('includes activeTimer in backups/sync hooks and deduplicates sessions by sessionToken across devices', async () => {
+    let mutations = 0;
+    const unsub = onUserDataMutated(() => {
+      mutations++;
+    });
+
+    // Clear activeTimer so hydrate writes DEFAULT_TIMER silently without triggering auto-push
+    await db.activeTimer.clear();
+    const mutationsBeforeHydrate = mutations;
+    await useTimerStore.getState().hydrate();
+    expect(mutations).toBe(mutationsBeforeHydrate);
+
+    const token = createId('sess-tok');
+    await useTimerStore.getState().configure({
+      mode: 'custom',
+      category: 'DSA',
+      taskId: 'rm-day-001-dsa',
+      targetMs: 1_800_000,
+      autoCompleteTask: true,
+    });
+    await useTimerStore.getState().start();
+    expect(mutations).toBeGreaterThan(mutationsBeforeHydrate);
+
+    // Export backup payload from Device A and import into Device B (fresh DB)
+    const activeBeforeBackup = await db.activeTimer.get('active');
+    expect(activeBeforeBackup?.status).toBe('running');
+    const payload = await backupService.createBackupPayload();
+    expect(payload.data.activeTimer?.[0]?.status).toBe('running');
+
+    // Simulate Device B already completing & syncing the same sessionToken before Device A stops
+    await db.studySessions.put({
+      id: createId('sess'),
+      date: '2026-12-15',
+      category: 'DSA',
+      durationMinutes: 30,
+      startedAt: new Date(Date.now() - 1_800_000).toISOString(),
+      endedAt: new Date().toISOString(),
+      mode: 'custom',
+      taskId: 'rm-day-001-dsa',
+      taskTitle: 'C++ basics, functions and references',
+      notes: '',
+      isManual: false,
+      sessionToken: useTimerStore.getState().timer.sessionToken ?? token,
+      createdAt: new Date().toISOString(),
+    });
+    useTimerStore.setState((s) => ({
+      timer: {
+        ...s.timer,
+        startedAtMs: Date.now() - 120_000,
+      },
+    }));
+
+    const duplicateAttempt = await useTimerStore.getState().stopAndSave();
+    expect(duplicateAttempt).toBeNull();
+    expect(await db.studySessions.count()).toBe(1);
+    expect((await db.activeTimer.get('active'))?.status).toBe('idle');
+
+    // Verify backup restore hydrates activeTimer back cleanly
+    await db.delete();
+    await db.open();
+    await ensureDatabaseSeeded();
+    await backupService.importBackup(payload, 'merge');
+    await useTimerStore.getState().hydrate();
+    expect(useTimerStore.getState().timer.status).toBe('running');
+    expect(useTimerStore.getState().timer.taskId).toBe('rm-day-001-dsa');
+    unsub();
+  });
 });

@@ -21,6 +21,7 @@ const backupSchema = z.object({
     projects: z.array(z.any()),
     projectTasks: z.array(z.any()),
     studySessions: z.array(z.any()),
+    activeTimer: z.array(z.any()).optional().default([]),
     notes: z.array(z.any()),
     resources: z.array(z.any()),
     interviewQuestions: z.array(z.any()),
@@ -67,6 +68,7 @@ export const backupService = {
       projects,
       projectTasks,
       studySessions,
+      activeTimer,
       notes,
       resources,
       interviewQuestions,
@@ -88,6 +90,7 @@ export const backupService = {
       db.projects.toArray(),
       db.projectTasks.toArray(),
       db.studySessions.toArray(),
+      db.activeTimer.toArray(),
       db.notes.toArray(),
       db.resources.toArray(),
       db.interviewQuestions.toArray(),
@@ -115,6 +118,7 @@ export const backupService = {
         projects,
         projectTasks,
         studySessions,
+        activeTimer,
         notes,
         resources,
         interviewQuestions,
@@ -193,6 +197,7 @@ export const backupService = {
       db.projects,
       db.projectTasks,
       db.studySessions,
+      db.activeTimer,
       db.notes,
       db.resources,
       db.interviewQuestions,
@@ -221,6 +226,7 @@ export const backupService = {
         if (d.projects.length) await db.projects.bulkPut(d.projects);
         if (d.projectTasks.length) await db.projectTasks.bulkPut(d.projectTasks);
         if (d.studySessions.length) await db.studySessions.bulkPut(d.studySessions);
+        if (d.activeTimer?.length) await db.activeTimer.bulkPut(d.activeTimer);
         if (d.notes.length) await db.notes.bulkPut(d.notes);
         if (d.resources.length) await db.resources.bulkPut(d.resources);
         if (d.interviewQuestions.length) await db.interviewQuestions.bulkPut(d.interviewQuestions);

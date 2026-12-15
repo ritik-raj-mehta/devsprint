@@ -260,6 +260,7 @@ export interface StudySession {
   taskTitle: string | null;
   notes: string;
   isManual: boolean;
+  sessionToken?: string | null;
   createdAt: string;
 }
 
@@ -477,6 +478,7 @@ export interface BackupPayload {
     projects: ProjectRecord[];
     projectTasks: ProjectTask[];
     studySessions: StudySession[];
+    activeTimer?: ActiveTimerState[];
     notes: NoteRecord[];
     resources: LearningResource[];
     interviewQuestions: InterviewQuestion[];

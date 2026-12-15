@@ -20,7 +20,11 @@ export function App() {
         await useTimerStore.getState().hydrate();
 
         // Optional non-destructive auto-pull from Private GitHub Gist when enabled
-        void gistSyncService.pullAndMergeIfNewer(true);
+        void gistSyncService.pullAndMergeIfNewer(true).then((res) => {
+          if (res.updated) {
+            void useTimerStore.getState().hydrate();
+          }
+        });
 
         if (active) setReady(true);
       } catch (err) {
@@ -40,18 +44,27 @@ export function App() {
     const unsubscribeMutations = onUserDataMutated(() => {
       gistSyncService.scheduleAutoPush();
     });
+    const pullAndRefreshTimer = () => {
+      void gistSyncService.pullAndMergeIfNewer(false).then((res) => {
+        if (res.updated) {
+          void useTimerStore.getState().hydrate();
+        }
+      });
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void gistSyncService.pullAndMergeIfNewer(false);
+        pullAndRefreshTimer();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', pullAndRefreshTimer);
 
     return () => {
       active = false;
       clearInterval(interval);
       unsubscribeMutations();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', pullAndRefreshTimer);
     };
   }, []);
 
