@@ -28,7 +28,9 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.goto('/today?date=2026-12-14');
     await expect(page.getByText('Daily Planner & Timetable')).toBeVisible();
     await expect(page.getByText('7:30 AM – 7:45 AM')).toBeVisible();
-    await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'C++ basics, functions and references' })
+    ).toBeVisible();
 
     await page.goto('/today?date=2026-12-19');
     await expect(page.getByText('10:00 AM – 10:15 AM')).toBeVisible();
@@ -38,17 +40,32 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.getByRole('button', { name: 'Add Task' }).click();
     await page.getByPlaceholder('e.g. Solve 2 LeetCode Graph problems').fill('E2E Test Persistence Task');
     await page.getByRole('button', { name: 'Create Task' }).click();
-    await expect(page.getByText('E2E Test Persistence Task')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'E2E Test Persistence Task' })
+    ).toBeVisible();
 
     // Reload page and confirm IndexedDB persistence
     await page.reload();
-    await expect(page.getByText('E2E Test Persistence Task')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'E2E Test Persistence Task' })
+    ).toBeVisible();
+
+    // Enforce single in-progress task rule in UI
+    const status1 = page.getByLabel('Status for C++ basics, functions and references');
+    const status2 = page.getByLabel('Status for E2E Test Persistence Task');
+    await status1.selectOption('in_progress');
+    await expect(status1).toHaveValue('in_progress');
+    await status2.selectOption('in_progress');
+    await expect(status2).toHaveValue('in_progress');
+    await expect(status1).toHaveValue('pending');
 
     // Check Roadmap 112-day, All 112 Days CRUD & Gantt view
     await page.goto('/roadmap');
     await expect(page.getByText(/All 112 days \(/)).toBeVisible();
     await page.getByRole('button', { name: 'All 112 Days' }).click();
-    await expect(page.getByText('C++ basics, functions and references')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'C++ basics, functions and references', exact: true })
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Gantt View' }).click();
     await expect(page.getByText('16-Week Gantt Roadmap')).toBeVisible();
 

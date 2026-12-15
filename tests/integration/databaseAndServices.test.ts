@@ -207,4 +207,67 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     expect(await db.habits.get(habit.id)).toBeUndefined();
     expect(await db.habitLogs.where('habitId').equals(habit.id).count()).toBe(0);
   });
+
+  it('moves any previously in-progress study task back to pending when another task becomes in_progress', async () => {
+    const t1 = await taskRepository.createCustomTask({
+      dayNumber: null,
+      scheduledDate: '2026-12-15',
+      originalDate: '2026-12-15',
+      title: 'Task One',
+      description: '',
+      subtopics: [],
+      category: 'DSA',
+      priority: 'high',
+      status: 'pending',
+      estimatedMinutes: 60,
+      actualMinutes: 0,
+      notes: '',
+      resourceUrls: [],
+      subtasks: [],
+      linkedSyllabusIds: [],
+    });
+    const t2 = await taskRepository.createCustomTask({
+      dayNumber: null,
+      scheduledDate: '2026-12-15',
+      originalDate: '2026-12-15',
+      title: 'Task Two',
+      description: '',
+      subtopics: [],
+      category: 'Development',
+      priority: 'medium',
+      status: 'pending',
+      estimatedMinutes: 60,
+      actualMinutes: 0,
+      notes: '',
+      resourceUrls: [],
+      subtasks: [],
+      linkedSyllabusIds: [],
+    });
+    const t3 = await taskRepository.createCustomTask({
+      dayNumber: null,
+      scheduledDate: '2026-12-15',
+      originalDate: '2026-12-15',
+      title: 'Task Three',
+      description: '',
+      subtopics: [],
+      category: 'CS',
+      priority: 'low',
+      status: 'completed',
+      estimatedMinutes: 30,
+      actualMinutes: 30,
+      notes: '',
+      resourceUrls: [],
+      subtasks: [],
+      linkedSyllabusIds: [],
+    });
+
+    await taskRepository.setTaskStatus(t1.id, 'in_progress');
+    expect((await db.tasks.get(t1.id))?.status).toBe('in_progress');
+
+    // Start Task Two without completing Task One -> Task One moves to pending; Task Three stays completed
+    await taskRepository.setTaskStatus(t2.id, 'in_progress');
+    expect((await db.tasks.get(t1.id))?.status).toBe('pending');
+    expect((await db.tasks.get(t2.id))?.status).toBe('in_progress');
+    expect((await db.tasks.get(t3.id))?.status).toBe('completed');
+  });
 });

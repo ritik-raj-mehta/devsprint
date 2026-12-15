@@ -39,7 +39,18 @@ export const taskRepository = {
       createdAt: now,
       updatedAt: now,
     };
-    await db.tasks.put(task);
+    await db.transaction('rw', [db.tasks], async () => {
+      if (task.status === 'in_progress') {
+        await db.tasks
+          .where('status')
+          .equals('in_progress')
+          .modify((other) => {
+            other.status = 'pending';
+            other.updatedAt = now;
+          });
+      }
+      await db.tasks.put(task);
+    });
     return task;
   },
 
@@ -55,27 +66,42 @@ export const taskRepository = {
           ? null
           : existing.completedAt;
 
-    await db.tasks.update(id, {
-      ...patch,
-      completedAt,
-      updatedAt: now,
-    });
-
-    // Sync linked syllabus topics when a roadmap task is completed/reopened
-    if (patch.status && existing.linkedSyllabusIds.length > 0) {
-      if (patch.status === 'completed') {
-        await db.syllabusTopics
-          .where('id')
-          .anyOf(existing.linkedSyllabusIds)
-          .modify((topic) => {
-            if (!topic.completed) {
-              topic.completed = true;
-              topic.completedAt = now;
-              topic.updatedAt = now;
+    await db.transaction('rw', [db.tasks, db.syllabusTopics], async () => {
+      // Only one study task can be in_progress at a time; demote any other in_progress task to pending
+      if (nextStatus === 'in_progress') {
+        await db.tasks
+          .where('status')
+          .equals('in_progress')
+          .modify((other) => {
+            if (other.id !== id) {
+              other.status = 'pending';
+              other.updatedAt = now;
             }
           });
       }
-    }
+
+      await db.tasks.update(id, {
+        ...patch,
+        completedAt,
+        updatedAt: now,
+      });
+
+      // Sync linked syllabus topics when a roadmap task is completed/reopened
+      if (patch.status && existing.linkedSyllabusIds.length > 0) {
+        if (patch.status === 'completed') {
+          await db.syllabusTopics
+            .where('id')
+            .anyOf(existing.linkedSyllabusIds)
+            .modify((topic) => {
+              if (!topic.completed) {
+                topic.completed = true;
+                topic.completedAt = now;
+                topic.updatedAt = now;
+              }
+            });
+        }
+      }
+    });
   },
 
   async setTaskStatus(id: string, status: TaskStatus): Promise<void> {
