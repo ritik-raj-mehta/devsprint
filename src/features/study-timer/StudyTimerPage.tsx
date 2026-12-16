@@ -186,8 +186,8 @@ export function StudyTimerPage() {
   const handleCompleteTaskManually = async () => {
     const taskId = timer.taskId;
     if (!taskId) return;
-    await taskRepository.setTaskStatus(taskId, 'completed');
     const saved = await stopAndSave();
+    await taskRepository.setTaskStatus(taskId, 'completed');
     const taskTitle = tasks.find((t) => t.id === taskId)?.title ?? 'Linked task';
     addToast({
       title: `Completed: ${taskTitle}`,

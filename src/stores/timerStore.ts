@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { db, withMutationTrackingSuppressed } from '@/database/db';
-import { taskRepository } from '@/repositories';
+import { onTaskCompleted, taskRepository } from '@/repositories';
 import type { ActiveTimerState, StudyCategory, StudySession, TimerMode } from '@/types';
 import { createId } from '@/utils/cn';
 import { resolveAttributionDateForTask } from '@/utils/date';
 
 const savedTokens = new Set<string>();
+const STALE_NOTIFICATION_THRESHOLD_MS = 5 * 60_000;
 
 export function playCompletionTone(): void {
   try {
@@ -108,7 +109,7 @@ interface TimerStoreState {
   reset: () => Promise<void>;
   stopAndSave: (
     overrideNotes?: string,
-    options?: { completedTarget?: boolean }
+    options?: { completedTarget?: boolean; endedAtMs?: number }
   ) => Promise<StudySession | null>;
   checkTargetCompletion: () => Promise<StudySession | null>;
 }
@@ -220,13 +221,8 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     const current = get().timer;
     if (current.status === 'idle' && current.accumulatedMs === 0) return null;
 
-    const nowMs = Date.now();
-    const totalMs = computeElapsedMs(current, nowMs);
-    const durationMinutes = Math.max(1, Math.round(totalMs / 60_000));
+    const nowMs = options?.endedAtMs ?? Date.now();
     const token = current.sessionToken;
-    const shouldAutoComplete = Boolean(
-      options?.completedTarget && current.autoCompleteTask && current.taskId
-    );
 
     // Reset timer state first so duplicate calls cannot double-save
     const resetTimer: ActiveTimerState = {
@@ -245,10 +241,51 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       return null;
     }
 
+    const linkedTask = current.taskId ? await db.tasks.get(current.taskId) : undefined;
+    const isCountdown = current.targetMs !== null && current.mode !== 'stopwatch';
+
+    let effectiveEndMs = nowMs;
+    if (isCountdown && current.targetMs !== null && current.status === 'running' && current.startedAtMs !== null) {
+      const remainingToTargetMs = Math.max(0, current.targetMs - current.accumulatedMs);
+      const targetReachedAtMs = current.startedAtMs + remainingToTargetMs;
+      effectiveEndMs = Math.min(effectiveEndMs, targetReachedAtMs);
+    }
+
+    // If the linked task was already marked completed earlier (e.g. from another screen or phone before sleep),
+    // never count sleep hours after that completion timestamp.
+    if (linkedTask?.status === 'completed' && linkedTask.completedAt) {
+      const taskCompletedMs = new Date(linkedTask.completedAt).getTime();
+      if (!Number.isNaN(taskCompletedMs)) {
+        if (
+          current.status === 'running' &&
+          current.startedAtMs !== null &&
+          current.accumulatedMs === 0 &&
+          taskCompletedMs < current.startedAtMs
+        ) {
+          return null;
+        }
+        effectiveEndMs = Math.min(effectiveEndMs, taskCompletedMs);
+      }
+    }
+
+    const rawElapsedMs = computeElapsedMs(current, effectiveEndMs);
+    const totalMs =
+      isCountdown && current.targetMs !== null
+        ? Math.min(rawElapsedMs, current.targetMs)
+        : rawElapsedMs;
+
     if (totalMs < 15_000) {
       // Ignore accidental < 15 second taps
       return null;
     }
+
+    const durationMinutes = Math.max(1, Math.round(totalMs / 60_000));
+    const shouldAutoComplete = Boolean(
+      options?.completedTarget &&
+        current.autoCompleteTask &&
+        current.taskId &&
+        linkedTask?.status !== 'completed'
+    );
 
     if (token && savedTokens.has(token)) {
       return null;
@@ -265,11 +302,10 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     }
 
     const settings = await db.settings.get('default');
-    const linkedTask = current.taskId ? await db.tasks.get(current.taskId) : undefined;
     const sessionDate = resolveAttributionDateForTask(
       linkedTask?.scheduledDate,
       settings?.timezone ?? 'Asia/Kolkata',
-      new Date(nowMs)
+      new Date(effectiveEndMs)
     );
     const category: StudyCategory = linkedTask?.category ?? current.category;
 
@@ -278,8 +314,8 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
       date: sessionDate,
       category,
       durationMinutes,
-      startedAt: new Date(nowMs - totalMs).toISOString(),
-      endedAt: new Date(nowMs).toISOString(),
+      startedAt: new Date(effectiveEndMs - totalMs).toISOString(),
+      endedAt: new Date(effectiveEndMs).toISOString(),
       mode: current.mode,
       taskId: current.taskId,
       taskTitle: linkedTask?.title ?? null,
@@ -314,19 +350,41 @@ export const useTimerStore = create<TimerStoreState>((set, get) => ({
     if (timer.sessionToken && completionTriggeredToken === timer.sessionToken) return null;
 
     set({ completionTriggeredToken: timer.sessionToken });
-    const settings = await db.settings.get('default');
-    if (settings?.timerPreferences.soundEnabled) {
-      playCompletionTone();
-    }
-    if (settings?.timerPreferences.notificationsEnabled) {
-      await triggerBrowserNotification(
-        'DevSprint Timer Complete',
-        timer.mode === 'short_break' || timer.mode === 'long_break'
-          ? 'Break finished! Ready to jump back in.'
-          : `${Math.round(timer.targetMs / 60_000)}m ${timer.category} focus session completed.`
-      );
+    const linkedTask = timer.taskId ? await db.tasks.get(timer.taskId) : undefined;
+    const overdueByMs = elapsed - timer.targetMs;
+
+    // Suppress stale sound/notifications when opening hours later (or if task was already completed elsewhere)
+    const shouldNotify =
+      overdueByMs <= STALE_NOTIFICATION_THRESHOLD_MS && linkedTask?.status !== 'completed';
+
+    if (shouldNotify) {
+      const settings = await db.settings.get('default');
+      if (settings?.timerPreferences.soundEnabled) {
+        playCompletionTone();
+      }
+      if (settings?.timerPreferences.notificationsEnabled) {
+        await triggerBrowserNotification(
+          'DevSprint Timer Complete',
+          timer.mode === 'short_break' || timer.mode === 'long_break'
+            ? 'Break finished! Ready to jump back in.'
+            : `${Math.round(timer.targetMs / 60_000)}m ${timer.category} focus session completed.`
+        );
+      }
     }
 
-    return get().stopAndSave(undefined, { completedTarget: true });
+    return get().stopAndSave(undefined, {
+      completedTarget: linkedTask?.status !== 'completed',
+    });
   },
 }));
+
+// Automatically stop and save an active/paused timer whenever its linked task is manually completed
+onTaskCompleted(async (taskId, completedAtIso) => {
+  const { timer, stopAndSave } = useTimerStore.getState();
+  if (timer.status !== 'idle' && timer.taskId === taskId) {
+    const parsedMs = new Date(completedAtIso).getTime();
+    await stopAndSave(undefined, {
+      endedAtMs: Number.isNaN(parsedMs) ? Date.now() : parsedMs,
+    });
+  }
+});

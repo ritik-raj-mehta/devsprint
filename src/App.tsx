@@ -12,6 +12,8 @@ export function App() {
 
   useEffect(() => {
     let active = true;
+    let initialSyncSettled = false;
+
     void (async () => {
       try {
         await ensureDatabaseSeeded();
@@ -19,15 +21,25 @@ export function App() {
         applyThemeToDocument(settings.theme, settings.accentColor);
         await useTimerStore.getState().hydrate();
 
-        // Optional non-destructive auto-pull from Private GitHub Gist when enabled
-        void gistSyncService.pullAndMergeIfNewer(true).then((res) => {
-          if (res.updated) {
-            void useTimerStore.getState().hydrate();
-          }
-        });
-
         if (active) setReady(true);
+
+        // Wait briefly for initial Cloud Sync pull before checking stale timer completion
+        try {
+          const pullPromise = gistSyncService.pullAndMergeIfNewer(true).then((res) => {
+            if (res.updated) {
+              return useTimerStore.getState().hydrate();
+            }
+          });
+          await Promise.race([
+            pullPromise,
+            new Promise((resolve) => setTimeout(resolve, 2500)),
+          ]);
+        } finally {
+          initialSyncSettled = true;
+          void useTimerStore.getState().checkTargetCompletion();
+        }
       } catch (err) {
+        initialSyncSettled = true;
         console.error('Failed to initialize DevSprint database:', err);
         if (active) {
           setError(err instanceof Error ? err.message : 'Failed to initialize local database');
@@ -37,6 +49,7 @@ export function App() {
 
     // Background target completion polling when timer is running anywhere in the app
     const interval = setInterval(() => {
+      if (!initialSyncSettled) return;
       void useTimerStore.getState().checkTargetCompletion();
     }, 1000);
 

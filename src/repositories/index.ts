@@ -22,6 +22,16 @@ import type {
 } from '@/types';
 import { createId } from '@/utils/cn';
 
+type TaskCompletedListener = (taskId: string, completedAtIso: string) => void | Promise<void>;
+const taskCompletedListeners = new Set<TaskCompletedListener>();
+
+export function onTaskCompleted(listener: TaskCompletedListener): () => void {
+  taskCompletedListeners.add(listener);
+  return () => {
+    taskCompletedListeners.delete(listener);
+  };
+}
+
 export const taskRepository = {
   getAll: () => db.tasks.toArray(),
   getByDate: (date: string) => db.tasks.where('scheduledDate').equals(date).toArray(),
@@ -102,6 +112,10 @@ export const taskRepository = {
         }
       }
     });
+
+    if (nextStatus === 'completed' && existing.status !== 'completed' && completedAt) {
+      await Promise.all(Array.from(taskCompletedListeners, (listener) => listener(id, completedAt)));
+    }
   },
 
   async setTaskStatus(id: string, status: TaskStatus): Promise<void> {
@@ -207,7 +221,20 @@ export const timerRepository = {
     await db.studySessions.put(session);
   },
   async deleteSession(id: string): Promise<void> {
-    await db.studySessions.delete(id);
+    await db.transaction('rw', [db.studySessions, db.tasks], async () => {
+      const existing = await db.studySessions.get(id);
+      if (!existing) return;
+      await db.studySessions.delete(id);
+      if (existing.taskId && !existing.isManual && existing.durationMinutes > 0) {
+        const task = await db.tasks.get(existing.taskId);
+        if (task) {
+          await db.tasks.update(task.id, {
+            actualMinutes: Math.max(0, (task.actualMinutes || 0) - existing.durationMinutes),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+    });
   },
 };
 

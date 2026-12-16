@@ -435,4 +435,81 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
       nowSpy.mockRestore();
     }
   });
+
+  it('caps countdown sessions at targetMs, suppresses stale overnight alerts, and stops timer when task is marked completed', async () => {
+    // Case A: Countdown started at 23:00 Dec 15 for 90m, laptop slept 9h24m until 08:24 Dec 16
+    const startMs = new Date('2026-12-15T23:00:00+05:30').getTime();
+    const wakeMs = new Date('2026-12-16T08:24:00+05:30').getTime();
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(wakeMs);
+    const notifSpy = vi.fn();
+    vi.stubGlobal('Notification', notifSpy);
+    try {
+      await db.settings.update('default', {
+        timerPreferences: {
+          pomodoroMinutes: 25,
+          focusMinutes: 50,
+          shortBreakMinutes: 5,
+          longBreakMinutes: 15,
+          soundEnabled: false,
+          notificationsEnabled: true,
+        },
+      });
+
+      useTimerStore.setState({
+        timer: {
+          id: 'active',
+          status: 'running',
+          mode: 'custom',
+          category: 'DSA',
+          taskId: 'rm-day-002-dsa', // scheduledDate 2026-12-15
+          startedAtMs: startMs,
+          accumulatedMs: 0,
+          targetMs: 90 * 60_000,
+          notes: '',
+          sessionToken: createId('sess-tok'),
+          autoCompleteTask: true,
+        },
+        completionTriggeredToken: null,
+      });
+
+      const session = await useTimerStore.getState().checkTargetCompletion();
+      // Must log 90m (never 9h24m!) and credit 2026-12-15 (when countdown actually ended at 00:30 AM Dec 16 < 6 AM)
+      expect(session?.durationMinutes).toBe(90);
+      expect(session?.date).toBe('2026-12-15');
+      // Must NOT trigger stale notification 9h later
+      expect(notifSpy).not.toHaveBeenCalled();
+
+      // Case B: Completing a task manually while its timer is running stops & saves actual elapsed immediately
+      spy.mockRestore();
+      const manualDoneMs = Date.now();
+      const manualStartMs = manualDoneMs - 88 * 60_000;
+
+      useTimerStore.setState({
+        timer: {
+          id: 'active',
+          status: 'running',
+          mode: 'custom',
+          category: 'Development',
+          taskId: 'rm-day-003-dev',
+          startedAtMs: manualStartMs,
+          accumulatedMs: 0,
+          targetMs: 90 * 60_000,
+          notes: '',
+          sessionToken: createId('sess-tok'),
+          autoCompleteTask: true,
+        },
+        completionTriggeredToken: null,
+      });
+
+      await taskRepository.setTaskStatus('rm-day-003-dev', 'completed');
+
+      expect(useTimerStore.getState().timer.status).toBe('idle');
+      const day3Sessions = await db.studySessions.where('taskId').equals('rm-day-003-dev').toArray();
+      expect(day3Sessions).toHaveLength(1);
+      expect(day3Sessions[0].durationMinutes).toBe(88);
+    } finally {
+      spy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });
