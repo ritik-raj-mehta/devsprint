@@ -245,7 +245,7 @@ export function DashboardPage() {
       <Card className="p-4 space-y-1">
         <p className="text-sm font-semibold text-text-primary">Welcome to DevSprint Showcase</p>
         <p className="text-sm text-text-secondary">
-          Explore the example roadmap and add your own tasks, projects, and notes. Progress is saved
+          Explore the full roadmap with five days of fictional example progress, then add your own tasks, projects, and notes. Changes are saved
           only in this browser. Personalize your name and start date in Settings &amp; Backup.
         </p>
       </Card>

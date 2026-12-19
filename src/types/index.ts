@@ -36,6 +36,7 @@ export interface TimerPreferences {
 }
 
 export interface UserSettings {
+  showcaseDemoVersion?: number;
   id: 'default';
   userName: string;
   startDate: string; // YYYY-MM-DD

@@ -136,7 +136,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     await page.locator('input[type="date"]').fill('2026-12-14');
     await page.getByPlaceholder('What did you cover?').fill('E2E Yesterday Session');
     await page.getByRole('button', { name: 'Save Session' }).click();
-    await expect(page.getByText('Previous Days (1)')).toBeVisible();
+    await expect(page.getByText(/^Previous Days \(/)).toBeVisible();
     await expect(page.getByText('E2E Yesterday Session')).toBeHidden();
     await page.getByRole('button', { name: /14-12-2026/ }).click();
     await expect(page.getByText('E2E Yesterday Session')).toBeVisible();

@@ -1,3 +1,4 @@
+import { ensureShowcaseDemo } from '@/database/showcaseDemo';
 import { useEffect, useState } from 'react';
 import { AppRouter } from '@/app/router/AppRouter';
 import { onUserDataMutated } from '@/database/db';
@@ -17,6 +18,7 @@ export function App() {
     void (async () => {
       try {
         await ensureDatabaseSeeded();
+        await ensureShowcaseDemo();
         const settings = await settingsService.getSettings();
         applyThemeToDocument(settings.theme, settings.accentColor);
         await useTimerStore.getState().hydrate();
