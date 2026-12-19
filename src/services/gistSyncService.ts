@@ -1,9 +1,9 @@
 import { backupService, type BackupPreview } from './backupService';
 import type { BackupPayload } from '@/types';
 
-const GIST_CONFIG_KEY = 'devsprint-gist-sync-config';
-const GIST_FILENAME = 'devsprint-sync-backup.json';
-const GIST_DESCRIPTION = 'DevSprint — Encrypted/Local Cloud Sync Backup';
+const GIST_CONFIG_KEY = 'devsprint-showcase-gist-sync-config';
+const GIST_FILENAME = 'devsprint-showcase-sync-backup.json';
+const GIST_DESCRIPTION = 'DevSprint Showcase — Encrypted/Local Cloud Sync Backup';
 
 export interface GistSyncConfig {
   token: string; // Stored strictly in localStorage of this browser; never exported in backups

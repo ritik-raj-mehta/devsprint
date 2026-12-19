@@ -242,6 +242,13 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <Card className="p-4 space-y-1">
+        <p className="text-sm font-semibold text-text-primary">Welcome to DevSprint Showcase</p>
+        <p className="text-sm text-text-secondary">
+          Explore the example roadmap and add your own tasks, projects, and notes. Progress is saved
+          only in this browser. Personalize your name and start date in Settings &amp; Backup.
+        </p>
+      </Card>
       {/* Hero Banner */}
       <Card className="p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

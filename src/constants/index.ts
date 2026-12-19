@@ -10,7 +10,7 @@ import type {
 
 export const APP_NAME = 'DevSprint';
 export const APP_SUBTITLE = 'My Developer Journey';
-export const DB_NAME = 'devsprint-db';
+export const DB_NAME = 'devsprint-showcase-db';
 export const DB_VERSION = 4;
 export const BACKUP_SCHEMA_VERSION = 1;
 
@@ -125,7 +125,7 @@ export const DEFAULT_WEEKEND_SCHEDULE: ScheduleSlotTemplate[] = [
 
 export const DEFAULT_SETTINGS: UserSettings = {
   id: 'default',
-  userName: 'Ritik Raj Mehta',
+  userName: 'Developer',
   startDate: '2026-12-14',
   totalDays: 112,
   endDate: '2027-04-04',

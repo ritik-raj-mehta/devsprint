@@ -1,9 +1,9 @@
-name: Deploy DevSprint to GitHub Pages
+name: Deploy DevSprint Showcase to GitHub Pages
 
 on:
   push:
     branches:
-      - main
+      - codex/shareable-demo
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   verify-and-build:
+    if: github.repository == 'ritik-raj-mehta/devsprint-showcase'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

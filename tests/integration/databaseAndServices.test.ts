@@ -25,6 +25,19 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
     await useTimerStore.getState().reset();
   });
 
+  it('starts the showcase with examples and no personal progress', async () => {
+    expect(db.name).toBe('devsprint-showcase-db');
+    expect((await db.settings.get('default'))?.userName).toBe('Developer');
+    expect(await db.roadmapDays.count()).toBe(112);
+    const tasks = await db.tasks.toArray();
+    expect(tasks.length).toBeGreaterThan(0);
+    expect(tasks.every((task) => task.status === 'pending' && task.actualMinutes === 0)).toBe(true);
+    expect(await db.studySessions.count()).toBe(0);
+    expect(await db.dsaProblems.count()).toBe(0);
+    expect(await db.notes.count()).toBe(0);
+    expect((await db.activeTimer.get('active'))?.status).toBe('idle');
+  });
+
   it('seeds idempotently without overwriting existing completed task progress', async () => {
     const firstTask = await db.tasks.get('rm-day-001-dsa');
     expect(firstTask).toBeDefined();

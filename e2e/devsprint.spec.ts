@@ -22,7 +22,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     page.on('pageerror', (err) => consoleErrors.push(err.message));
 
     await page.goto('/');
-    await expect(page.getByText('Ritik Raj Mehta')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: /Developer/ })).toBeVisible({ timeout: 15000 });
 
     // Navigate to Daily Planner (Monday weekday 7:30 AM + Saturday 10:00 AM & 6:30 PM Gym)
     await page.goto('/today?date=2026-12-14');
@@ -180,7 +180,7 @@ test.describe('DevSprint End-to-End & Responsive Verification', () => {
     test(`zero horizontal overflow at ${vp.name} (${vp.width}x${vp.height})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/');
-      await expect(page.getByText('Ritik Raj Mehta')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('heading', { name: /Developer/ })).toBeVisible({ timeout: 15000 });
 
       const overflow = await page.evaluate(() => {
         return document.documentElement.scrollWidth > window.innerWidth + 1;
