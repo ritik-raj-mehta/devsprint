@@ -1,9 +1,17 @@
 import type { RoadmapDay, StudyTask } from '@/types';
 import { addDaysToDateStr, getDayOfWeekName } from '@/utils/date';
-import { WEEKS_1_TO_8, type SeedDayBlueprint } from './weeks1to8';
-import { WEEKS_9_TO_16 } from './weeks9to16';
-
-export const ALL_DAY_BLUEPRINTS: SeedDayBlueprint[] = [...WEEKS_1_TO_8, ...WEEKS_9_TO_16];
+const EXAMPLE_LESSONS = ['Explore a new topic', 'Read a short tutorial', 'Try a small exercise', 'Review yesterday’s notes', 'Practice a new technique', 'Build a reading list screen', 'Review the example week'];
+export const ALL_DAY_BLUEPRINTS = EXAMPLE_LESSONS.map((title, index) => ({
+  dayNumber: index + 1, focusSummary: title, practicalProject: 'Reading List (fictional example)',
+  milestoneNote: index === 6 ? 'Example week review' : undefined,
+  tasks: [
+    { slot: 'dsa', title: `Example practice ${index + 1}: ${['count items', 'compare values', 'find a match', 'sort a short list', 'group similar items', 'search a list', 'review exercises'][index]}`,
+      category: 'DSA' as const, linkedDsaTopicId: 'dsa-topic-basics' },
+    { slot: 'dev', title: `Example lesson ${index + 1}: ${title}`, category: 'Development' as const, linkedDsaTopicId: undefined },
+  ].map(task => ({ ...task, description: 'Fictional task for exploring the app. Replace it with your own learning goal.',
+    subtopics: ['Try the example', 'Write a short reflection'], priority: 'medium' as const,
+    estimatedMinutes: 30, linkedSyllabusIds: [] as string[], resourceUrls: [], linkedProjectId: 'demo-reading-list' })),
+}));
 
 export function generateRoadmapSeed(startDate: string): {
   roadmapDays: RoadmapDay[];

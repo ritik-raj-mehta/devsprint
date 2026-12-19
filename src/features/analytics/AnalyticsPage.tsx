@@ -95,7 +95,7 @@ export function AnalyticsPage() {
 
   // Weekly metrics: hours, completed tasks, DSA problems solved
   const weeklyMetrics = useMemo(() => {
-    return Array.from({ length: 16 }, (_, idx) => {
+    return Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, idx) => {
       const week = idx + 1;
       const days = roadmapDays.filter((d) => d.weekNumber === week);
       const dateSet = new Set(days.map((d) => d.date));
@@ -116,12 +116,12 @@ export function AnalyticsPage() {
       return {
         name: `W${week}`,
         actualHours: Math.round((mins / 60) * 10) / 10,
-        plannedHours: 25,
+        plannedHours: 7,
         completedTasks,
         dsaSolved,
       };
     });
-  }, [roadmapDays, sessions, tasks, dsaProblems]);
+  }, [roadmapDays, sessions, tasks, dsaProblems, settings.totalDays]);
 
   // Monthly comparison vs 100h target
   const monthlyMetrics = useMemo(() => {
@@ -173,7 +173,7 @@ export function AnalyticsPage() {
         <StatCard
           label="Total Logged Study"
           value={`${totalCompletedHours}h`}
-          subtext={`vs ${totalPlannedHours}h planned (400h baseline)`}
+          subtext={`vs ${totalPlannedHours}h planned`}
           icon={<Clock className="h-4 w-4" />}
         />
         <StatCard
@@ -201,7 +201,7 @@ export function AnalyticsPage() {
       {/* Activity Heatmap */}
       <Card>
         <CardHeader>
-          <CardTitle>16-Week Study Activity Heatmap</CardTitle>
+          <CardTitle>Sample Study Activity Heatmap</CardTitle>
         </CardHeader>
         <CardContent>
           <StudyHeatmap
@@ -320,7 +320,7 @@ export function AnalyticsPage() {
         {/* Subject Allocation vs Actual */}
         <Card>
           <CardHeader>
-            <CardTitle>400-Hour Subject Allocation Progress</CardTitle>
+            <CardTitle>Example Subject Allocation</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {subjectDistribution.map((s) => (

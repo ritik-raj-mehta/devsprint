@@ -159,7 +159,7 @@ export function ProjectsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Portfolio Projects Tracker"
-        subtitle="Cook Track (MERN hardening), TaskForge (Flagship SaaS), PulseAPI (Optional) & custom builds"
+        subtitle="Fictional Reading List and Weather Cards projects — add your own examples"
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setNewProjOpen(true)}>

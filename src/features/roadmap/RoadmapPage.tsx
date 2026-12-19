@@ -202,7 +202,7 @@ export function RoadmapPage() {
   }, [roadmapDays, tasksByDayNumber, tasksByDate, searchQuery, statusTab, categoryFilter, priorityFilter, backlogCutoffDate]);
 
   const weekSummaries = useMemo(() => {
-    return Array.from({ length: 16 }, (_, idx) => {
+    return Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, idx) => {
       const weekNum = idx + 1;
       const days = roadmapDays.filter((d) => d.weekNumber === weekNum);
       const dayNums = new Set(days.map((d) => d.dayNumber));
@@ -549,7 +549,7 @@ export function RoadmapPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="16-Week Preparation Roadmap"
+        title="Sample Learning Roadmap"
         subtitle={`All ${roadmapDays.length} days (${formatDateDisplay(settings.startDate, settings.dateFormat)} – ${formatDateDisplay(settings.endDate, settings.dateFormat)}) · View, complete, edit, reschedule & add tasks directly`}
         actions={
           <>
@@ -586,7 +586,7 @@ export function RoadmapPage() {
             [
               { id: 'overview', label: '4-Month Overview' },
               { id: 'week', label: 'Week-wise (7 Days)' },
-              { id: 'days112', label: 'All 112 Days' },
+              { id: 'days112', label: 'All Sample Days' },
               { id: 'daily', label: 'Task List' },
               { id: 'timeline', label: 'Timeline' },
               { id: 'gantt', label: 'Gantt View' },
@@ -802,7 +802,7 @@ export function RoadmapPage() {
       {viewMode === 'week' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-1.5">
-            {Array.from({ length: 16 }, (_, idx) => idx + 1).map((w) => (
+            {Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, idx) => idx + 1).map((w) => (
               <Button
                 key={w}
                 size="sm"
@@ -1031,15 +1031,15 @@ export function RoadmapPage() {
       {viewMode === 'gantt' && (
         <Card>
           <CardHeader>
-            <CardTitle>16-Week Gantt Roadmap</CardTitle>
+            <CardTitle>Sample Gantt Roadmap</CardTitle>
             <span className="text-xs text-text-muted">Click any week bar to open its 7 days</span>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <div className="min-w-[680px] space-y-2.5">
               <div className="grid grid-cols-[140px_1fr] gap-2 text-[11px] font-semibold text-text-muted pb-1 border-b border-border">
                 <div>Track / Week</div>
-                <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1 text-center">
-                  {Array.from({ length: 16 }, (_, i) => (
+                <div className="grid grid-cols-[repeat(1,minmax(0,1fr))] gap-1 text-center">
+                  {Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, i) => (
                     <span key={i}>W{i + 1}</span>
                   ))}
                 </div>
@@ -1050,8 +1050,8 @@ export function RoadmapPage() {
                   <div className="truncate pr-2 font-medium text-text-primary">
                     M{w.monthNumber} · Week {w.weekNum}
                   </div>
-                  <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1">
-                    {Array.from({ length: 16 }, (_, colIdx) => {
+                  <div className="grid grid-cols-[repeat(1,minmax(0,1fr))] gap-1">
+                    {Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, colIdx) => {
                       const active = colIdx + 1 === w.weekNum;
                       if (!active) {
                         return <div key={colIdx} className="h-6 rounded bg-bg/40" />;
@@ -1090,7 +1090,7 @@ export function RoadmapPage() {
                         className="grid grid-cols-[140px_1fr] items-center gap-2 text-xs"
                       >
                         <div className="font-medium text-emerald-400 truncate">{p.name}</div>
-                        <div className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1">
+                        <div className="grid grid-cols-[repeat(1,minmax(0,1fr))] gap-1">
                           <button
                             type="button"
                             onClick={() => navigate('/projects')}

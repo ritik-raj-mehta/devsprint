@@ -244,7 +244,7 @@ export function SettingsPage() {
                   max={365}
                   value={draft.totalDays}
                   onChange={(e) =>
-                    setDraft({ ...draft, totalDays: Number(e.target.value) || 112 })
+                    setDraft({ ...draft, totalDays: Number(e.target.value) || 7 })
                   }
                 />
               </div>
@@ -1063,7 +1063,7 @@ export function SettingsPage() {
               <p className="text-sm font-semibold text-red-400">Reset Application Data</p>
               <p className="text-xs text-text-secondary">
                 Permanently clears all custom tasks, solved DSA logs, sessions, notes, and resets
-                to fresh 112-day seed defaults.
+                to generic seven-day example defaults.
               </p>
             </div>
             <Button variant="danger" size="sm" onClick={() => setResetOpen(true)}>

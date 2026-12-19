@@ -122,7 +122,7 @@ export function AllTopicsPage() {
         isCustom: t.isCustom,
         rawId: t.id,
         jumpTo: `/today?date=${t.scheduledDate}`,
-        groupName: t.isCustom ? 'My Custom Added Tasks' : '16-Week Roadmap Tasks',
+        groupName: t.isCustom ? 'My Custom Added Tasks' : 'Sample Roadmap Tasks',
       });
     }
 
@@ -438,7 +438,7 @@ export function AllTopicsPage() {
             aria-label="Filter by source"
           >
             <option value="all">All Sources ({allItems.length})</option>
-            <option value="roadmap">16-Week Roadmap Tasks</option>
+            <option value="roadmap">Sample Roadmap Tasks</option>
             <option value="custom">My Custom Added Tasks</option>
             <option value="dev">Web Dev Syllabus</option>
             <option value="cs">CS Fundamentals</option>

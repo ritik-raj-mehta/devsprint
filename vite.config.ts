@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       includeAssets: [
         'icons/logo.svg',
         'icons/icon-192.png',
@@ -21,9 +21,9 @@ export default defineConfig({
       ],
       manifest: {
         name: 'DevSprint — My Developer Journey',
-        short_name: 'DevSprint',
+        short_name: 'Showcase',
         description:
-          'Personal 16-week Full Stack & SDE-1 interview preparation management platform.',
+          'Generic learning planner demo with fictional examples.',
         theme_color: '#09090B',
         background_color: '#09090B',
         display: 'standalone',

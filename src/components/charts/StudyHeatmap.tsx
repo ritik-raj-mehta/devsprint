@@ -85,7 +85,7 @@ export function StudyHeatmap({
         </div>
       </div>
       <div className="flex items-center justify-between text-[11px] text-text-muted">
-        <span>16-Week Sprint Activity (Day 1 → Day {totalDays})</span>
+        <span>Example Activity (Day 1 → Day {totalDays})</span>
         <div className="flex items-center gap-1">
           <span>Less</span>
           <span className="h-3 w-3 rounded-[2px] bg-bg-elevated border border-border-subtle" />

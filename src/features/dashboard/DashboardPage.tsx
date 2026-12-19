@@ -201,16 +201,16 @@ export function DashboardPage() {
         map.set(dayMatch.weekNumber, (map.get(dayMatch.weekNumber) ?? 0) + s.durationMinutes);
       }
     }
-    return Array.from({ length: 16 }, (_, idx) => {
+    return Array.from({ length: Math.ceil(settings.totalDays / 7) }, (_, idx) => {
       const week = idx + 1;
       const actualHours = Math.round(((map.get(week) ?? 0) / 60) * 10) / 10;
       return {
         name: `W${week}`,
         actual: actualHours,
-        planned: 25,
+        planned: 7,
       };
     });
-  }, [sessions, roadmapDays]);
+  }, [sessions, roadmapDays, settings.totalDays]);
 
   // Subject distribution
   const distributionData = useMemo(() => {
@@ -245,7 +245,7 @@ export function DashboardPage() {
       <Card className="p-4 space-y-1">
         <p className="text-sm font-semibold text-text-primary">Welcome to DevSprint Showcase</p>
         <p className="text-sm text-text-secondary">
-          Explore the full roadmap with five days of fictional example progress, then add your own tasks, projects, and notes. Changes are saved
+          Explore a generic seven-day roadmap with five days of fictional example progress, then add your own tasks, projects, and notes. Changes are saved
           only in this browser. Personalize your name and start date in Settings &amp; Backup.
         </p>
       </Card>
@@ -272,7 +272,7 @@ export function DashboardPage() {
               )}
               {timeline.phase === 'completed' && (
                 <Badge variant="success">
-                  16-Week Sprint Completed (+{timeline.daysPastEnd} days continuous prep)
+                  Example Roadmap Completed (+{timeline.daysPastEnd} days continuous prep)
                 </Badge>
               )}
             </div>
@@ -282,9 +282,9 @@ export function DashboardPage() {
             </h1>
             <p className="text-sm text-text-secondary">
               {timeline.phase === 'upcoming'
-                ? 'Warm up early or configure your Day 1 checklist before the 112-day sprint begins.'
+                ? 'Warm up early or configure your Day 1 checklist before the example week begins.'
                 : timeline.phase === 'active'
-                  ? `${timeline.daysRemaining} days remaining in your Full Stack & SDE-1 transition roadmap.`
+                  ? `${timeline.daysRemaining} days remaining in your example learning week.`
                   : 'Sprint timeline finished — keep logging DSA, mock interviews, and applications.'}
             </p>
           </div>
@@ -590,7 +590,7 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Weekly Study Hours (Actual vs 25h Target)</CardTitle>
+            <CardTitle>Weekly Study Hours</CardTitle>
             <Link to="/analytics" className="text-xs font-medium text-accent hover:underline">
               Full Analytics
             </Link>

@@ -11,10 +11,10 @@ beforeEach(async () => {
 
 it('adds exactly five days of fictional progress once and preserves later edits', async () => {
   await ensureShowcaseDemo();
-  expect(await db.roadmapDays.count()).toBe(112);
+  expect(await db.roadmapDays.count()).toBe(7);
   const sessions = await db.studySessions.toArray();
   expect(new Set(sessions.map(session => session.date)).size).toBe(5);
-  expect(sessions.reduce((total, session) => total + session.durationMinutes, 0)).toBe(900);
+  expect(sessions.reduce((total, session) => total + session.durationMinutes, 0)).toBe(300);
   expect(await db.dsaProblems.count()).toBe(5);
   expect(await db.habitLogs.count()).toBe(5);
   expect(await db.notes.count()).toBe(1);

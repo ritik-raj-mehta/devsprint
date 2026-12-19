@@ -41,50 +41,36 @@ describe('Date utilities & Preparation timeline', () => {
   });
 
   it('handles pre-start, active, and post-end sprint states without negative day numbers', () => {
-    const pre = getPreparationTimelineState('2026-12-12', DEFAULT_SETTINGS);
+    const timelineSettings = { ...DEFAULT_SETTINGS, totalDays: 112 };
+    const pre = getPreparationTimelineState('2026-12-12', timelineSettings);
     expect(pre.phase).toBe('upcoming');
     expect(pre.currentDay).toBe(0);
     expect(pre.daysUntilStart).toBe(2);
 
-    const day1 = getPreparationTimelineState('2026-12-14', DEFAULT_SETTINGS);
+    const day1 = getPreparationTimelineState('2026-12-14', timelineSettings);
     expect(day1.phase).toBe('active');
     expect(day1.currentDay).toBe(1);
     expect(day1.currentWeek).toBe(1);
     expect(day1.currentMonth).toBe(1);
 
-    const day112 = getPreparationTimelineState('2027-04-04', DEFAULT_SETTINGS);
+    const day112 = getPreparationTimelineState('2027-04-04', timelineSettings);
     expect(day112.phase).toBe('active');
     expect(day112.currentDay).toBe(112);
     expect(day112.currentWeek).toBe(16);
     expect(day112.currentMonth).toBe(4);
 
-    const post = getPreparationTimelineState('2027-04-10', DEFAULT_SETTINGS);
+    const post = getPreparationTimelineState('2027-04-10', timelineSettings);
     expect(post.phase).toBe('completed');
     expect(post.daysPastEnd).toBe(6);
   });
 
-  it('calculates exactly 400 planned study hours over 16 weeks (112 days)', () => {
-    expect(calculateTotalPlannedHours(DEFAULT_SETTINGS)).toBe(400);
-  });
-
-  it('configures 7:30 AM weekday and 10:00 AM weekend schedules with Sat evening gym while keeping 180m/300m study', () => {
-    expect(DEFAULT_WEEKDAY_SCHEDULE[0].startTime).toBe('07:30');
-    expect(DEFAULT_WEEKEND_SCHEDULE[0].startTime).toBe('10:00');
-    const satGym = DEFAULT_WEEKEND_SCHEDULE.find((s) => s.id === 'we-gym');
-    expect(satGym?.startTime).toBe('18:30');
-    expect(satGym?.endTime).toBe('19:30');
-
-    const weekdayStudyMins = DEFAULT_WEEKDAY_SCHEDULE.filter((s) => s.type === 'study').reduce(
-      (sum, s) => sum + s.durationMinutes,
-      0
-    );
-    const weekendStudyMins = DEFAULT_WEEKEND_SCHEDULE.filter((s) => s.type === 'study').reduce(
-      (sum, s) => sum + s.durationMinutes,
-      0
-    );
-
-    expect(weekdayStudyMins).toBe(180);
-    expect(weekendStudyMins).toBe(300);
+  it('uses a generic seven-day schedule with one study hour per day', () => {
+    expect(calculateTotalPlannedHours(DEFAULT_SETTINGS)).toBe(7);
+    for (const schedule of [DEFAULT_WEEKDAY_SCHEDULE, DEFAULT_WEEKEND_SCHEDULE]) {
+      expect(schedule[0].startTime).toBe('09:00');
+      expect(schedule.filter(slot => slot.type === 'study').reduce((sum, slot) => sum + slot.durationMinutes, 0)).toBe(60);
+      expect(schedule.some(slot => /office|gym|sleep/i.test(slot.title))).toBe(false);
+    }
   });
 
   it('calculates study streaks accurately', () => {
@@ -219,25 +205,25 @@ describe('Date utilities & Preparation timeline', () => {
   });
 });
 
-describe('112-Day Roadmap & Seed Integrity', () => {
-  it('generates all 112 unique days, 16 weeks, 4 months, and valid task IDs', () => {
+describe('Generic roadmap integrity', () => {
+  it('generates only seven generic days with unique task IDs', () => {
     const { roadmapDays, tasks } = generateRoadmapSeed('2026-12-14');
-    expect(roadmapDays).toHaveLength(112);
+    expect(roadmapDays).toHaveLength(7);
     expect(roadmapDays[0].date).toBe('2026-12-14');
-    expect(roadmapDays[111].date).toBe('2027-04-04');
+    expect(roadmapDays[6].date).toBe('2026-12-20');
 
     const dayNumbers = new Set(roadmapDays.map((d) => d.dayNumber));
-    expect(dayNumbers.size).toBe(112);
+    expect(dayNumbers.size).toBe(7);
 
     const weeks = new Set(roadmapDays.map((d) => d.weekNumber));
-    expect(weeks.size).toBe(16);
+    expect(weeks.size).toBe(1);
 
     const months = new Set(roadmapDays.map((d) => d.monthNumber));
-    expect(months.size).toBe(4);
+    expect(months.size).toBe(1);
 
     const taskIds = new Set(tasks.map((t) => t.id));
     expect(taskIds.size).toBe(tasks.length);
-    expect(tasks.length).toBeGreaterThanOrEqual(240);
+    expect(tasks.length).toBe(14);
   });
 
   it('seeds all 17 DSA topics and Web Dev + CS syllabus topics with valid IDs', () => {

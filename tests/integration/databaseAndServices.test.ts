@@ -26,9 +26,9 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
   });
 
   it('starts the showcase with examples and no personal progress', async () => {
-    expect(db.name).toBe('devsprint-showcase-db');
+    expect(db.name).toBe('devsprint-generic-showcase-v2');
     expect((await db.settings.get('default'))?.userName).toBe('Developer');
-    expect(await db.roadmapDays.count()).toBe(112);
+    expect(await db.roadmapDays.count()).toBe(7);
     const tasks = await db.tasks.toArray();
     expect(tasks.length).toBeGreaterThan(0);
     expect(tasks.every((task) => task.status === 'pending' && task.actualMinutes === 0)).toBe(true);
@@ -47,7 +47,7 @@ describe('IndexedDB Persistence, Seeding & Services', () => {
 
     const afterReseed = await db.tasks.get('rm-day-001-dsa');
     expect(afterReseed?.status).toBe('completed');
-    expect(await db.roadmapDays.count()).toBe(112);
+    expect(await db.roadmapDays.count()).toBe(7);
   });
 
   it('shifts roadmap dates when preparation startDate changes while preserving completed tasks', async () => {

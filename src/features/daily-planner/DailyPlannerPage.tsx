@@ -439,7 +439,7 @@ export function DailyPlannerPage() {
             <EmptyState
               icon={<ListChecks className="h-6 w-6" />}
               title="No tasks scheduled for this date"
-              description="This date is outside the 112-day roadmap or tasks were rescheduled. Add a custom study task to stay on track."
+              description="This date is outside the sample roadmap or tasks were rescheduled. Add a custom study task to stay on track."
               action={
                 <Button onClick={() => setAddModalOpen(true)}>
                   <Plus className="h-4 w-4" />

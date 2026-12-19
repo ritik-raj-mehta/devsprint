@@ -53,7 +53,7 @@ export async function ensureShowcaseDemo(): Promise<void> {
         notes: 'Fictional showcase habit completion.', updatedAt: timestamp });
     }
     await db.notes.add({ id: 'showcase-note-week-one', title: 'Example: first five days review',
-      content: '# Fictional five-day review\n\nCompleted the first five roadmap days, practiced C++ basics, and reviewed JavaScript fundamentals.\n\nNext: continue Day 6 and revisit difficult topics.\n\nThis is dummy data for demonstrating the app.',
+      content: '# Fictional five-day review\n\nCompleted five fictional learning days and tried a few simple practice exercises.\n\nNext: continue Day 6 and revisit difficult topics.\n\nThis is dummy data for demonstrating the app.',
       category: 'General', tags: ['showcase', 'example'], pinned: true,
       createdAt: `${settings.startDate}T18:00:00.000Z`, updatedAt: `${settings.startDate}T18:00:00.000Z` });
   }));
