@@ -11,4 +11,4 @@ showcase data is not displayed. Existing databases are preserved. The main app i
 Visitors can add their own tasks, projects, notes, and progress in their own browser.
 
 Run `npm ci`, `npm run dev`, `npm test`, `npm run lint`, `npm run build`, or `npm run test:e2e`.
-The `codex/shareable-demo` branch deploys only in the separate showcase repository.
+The `shareable-demo` branch deploys only in the separate showcase repository.

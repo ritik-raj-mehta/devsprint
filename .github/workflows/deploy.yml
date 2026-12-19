@@ -3,7 +3,7 @@ name: Deploy DevSprint Showcase to GitHub Pages
 on:
   push:
     branches:
-      - codex/shareable-demo
+      - shareable-demo
   workflow_dispatch:
 
 permissions:
